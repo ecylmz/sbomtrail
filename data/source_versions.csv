@@ -1,0 +1,7 @@
+source_name,version_or_record,retrieval_date,full_revision_identifier,public_url_or_doi
+Wild SBOMs replication package,10.5281/zenodo.14250103,2026-07-18,1.0.0,https://zenodo.org/records/14250103
+Nocera et al. SBOM adoption replication package,10.6084/m9.figshare.25003811.v1,2026-07-18,1,https://figshare.com/articles/dataset/25003811
+Novikov et al. policy-driven SBOM replication package,10.48550/arXiv.2509.01255,2026-07-18,983af7f9996c855c556c20c5d4db8068784ee937,https://github.com/AleX04Nov/sbom_scanning
+SBOM Dataset from 100 000+ Public GitHub Repositories,10.5281/zenodo.15334733,2026-07-18,1.0,https://zenodo.org/records/15334733
+GitHub Advisory Database,https://github.com/github/advisory-database,2026-07-18,d94ad47d0f2016e121b6d251f490e890714f8916,https://github.com/github/advisory-database
+OSV.dev per-ecosystem bulk data,gs://osv-vulnerabilities,2026-07-18,npm-all-2026-07-18.zip; Maven-all-2026-07-18.zip; PyPI-all-2026-07-18.zip,https://storage.googleapis.com/osv-vulnerabilities/

@@ -1,0 +1,5 @@
+ecosystem,candidates,qualifying,not_qualifying,not_assessable,confirmed_proportion,maximum_possible_proportion
+Maven,4,0,4,0,0.0,0.0
+PyPI,10,2,8,0,0.2,0.2
+npm,22,15,4,3,0.6818181818181818,0.8181818181818182
+overall,36,17,16,3,0.4722222222222222,0.5555555555555556

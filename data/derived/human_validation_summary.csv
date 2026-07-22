@@ -1,0 +1,50 @@
+metric,construct,ecosystem,estimate,ci95_lower,ci95_upper,numerator,denominator,interval_method,scope
+cohens_kappa,historical_lock_path,Maven,1.0,1.0,1.0,,10.0,"2,000-replicate case bootstrap percentile 95%",historical_lock_path.qualifying_path_evidence
+cohens_kappa,historical_lock_path,PyPI,1.0,1.0,1.0,,15.0,"2,000-replicate case bootstrap percentile 95%",historical_lock_path.qualifying_path_evidence
+cohens_kappa,historical_lock_path,npm,1.0,1.0,1.0,,39.0,"2,000-replicate case bootstrap percentile 95%",historical_lock_path.qualifying_path_evidence
+cohens_kappa,historical_lock_path,overall,1.0,1.0,1.0,,64.0,"2,000-replicate case bootstrap percentile 95%",historical_lock_path.qualifying_path_evidence
+cohens_kappa,temporal_observability,Maven,1.0,1.0,1.0,,14.0,"2,000-replicate case bootstrap percentile 95%",temporal_observability.combined_pre_post
+cohens_kappa,temporal_observability,PyPI,1.0,1.0,1.0,,22.0,"2,000-replicate case bootstrap percentile 95%",temporal_observability.combined_pre_post
+cohens_kappa,temporal_observability,npm,1.0,1.0,1.0,,33.0,"2,000-replicate case bootstrap percentile 95%",temporal_observability.combined_pre_post
+cohens_kappa,temporal_observability,overall,1.0,1.0,1.0,,69.0,"2,000-replicate case bootstrap percentile 95%",temporal_observability.combined_pre_post
+cohens_kappa,workflow_signal,Maven,0.95,0.8522727272727274,1.0,,39.0,"2,000-replicate case bootstrap percentile 95%",workflow_signal.decision
+cohens_kappa,workflow_signal,PyPI,1.0,1.0,1.0,,60.0,"2,000-replicate case bootstrap percentile 95%",workflow_signal.decision
+cohens_kappa,workflow_signal,npm,0.933993399339934,0.8431372549019608,1.0,,60.0,"2,000-replicate case bootstrap percentile 95%",workflow_signal.decision
+cohens_kappa,workflow_signal,overall,0.9624645892351275,0.9148236014387389,1.0,,159.0,"2,000-replicate case bootstrap percentile 95%",workflow_signal.decision
+gwet_ac1,historical_lock_path,Maven,1.0,1.0,1.0,,10.0,"2,000-replicate case bootstrap percentile 95%",historical_lock_path.qualifying_path_evidence
+gwet_ac1,historical_lock_path,PyPI,1.0,1.0,1.0,,15.0,"2,000-replicate case bootstrap percentile 95%",historical_lock_path.qualifying_path_evidence
+gwet_ac1,historical_lock_path,npm,1.0,1.0,1.0,,39.0,"2,000-replicate case bootstrap percentile 95%",historical_lock_path.qualifying_path_evidence
+gwet_ac1,historical_lock_path,overall,1.0,1.0,1.0,,64.0,"2,000-replicate case bootstrap percentile 95%",historical_lock_path.qualifying_path_evidence
+gwet_ac1,temporal_observability,Maven,1.0,1.0,1.0,,14.0,"2,000-replicate case bootstrap percentile 95%",temporal_observability.combined_pre_post
+gwet_ac1,temporal_observability,PyPI,1.0,1.0,1.0,,22.0,"2,000-replicate case bootstrap percentile 95%",temporal_observability.combined_pre_post
+gwet_ac1,temporal_observability,npm,1.0,1.0,1.0,,33.0,"2,000-replicate case bootstrap percentile 95%",temporal_observability.combined_pre_post
+gwet_ac1,temporal_observability,overall,1.0,1.0,1.0,,69.0,"2,000-replicate case bootstrap percentile 95%",temporal_observability.combined_pre_post
+gwet_ac1,workflow_signal,Maven,0.965524861878453,0.894949494949495,1.0,,39.0,"2,000-replicate case bootstrap percentile 95%",workflow_signal.decision
+gwet_ac1,workflow_signal,PyPI,1.0,1.0,1.0,,60.0,"2,000-replicate case bootstrap percentile 95%",workflow_signal.decision
+gwet_ac1,workflow_signal,npm,0.9554234769687963,0.8857904254306653,1.0,,60.0,"2,000-replicate case bootstrap percentile 95%",workflow_signal.decision
+gwet_ac1,workflow_signal,overall,0.9748009033638417,0.9409290538299255,1.0,,159.0,"2,000-replicate case bootstrap percentile 95%",workflow_signal.decision
+gwet_ac2,reconstruction_complexity,overall,0.7164291072768192,0.5068493150684932,0.8834532374100719,,27.0,"2,000-replicate item bootstrap percentile 95%",27 ecosystem-dimension ratings
+raw_agreement,historical_lock_path,Maven,1.0,1.0,1.0,,10.0,"2,000-replicate case bootstrap percentile 95%",historical_lock_path.qualifying_path_evidence
+raw_agreement,historical_lock_path,PyPI,1.0,1.0,1.0,,15.0,"2,000-replicate case bootstrap percentile 95%",historical_lock_path.qualifying_path_evidence
+raw_agreement,historical_lock_path,npm,1.0,1.0,1.0,,39.0,"2,000-replicate case bootstrap percentile 95%",historical_lock_path.qualifying_path_evidence
+raw_agreement,historical_lock_path,overall,1.0,1.0,1.0,,64.0,"2,000-replicate case bootstrap percentile 95%",historical_lock_path.qualifying_path_evidence
+raw_agreement,temporal_observability,Maven,1.0,1.0,1.0,,14.0,"2,000-replicate case bootstrap percentile 95%",temporal_observability.combined_pre_post
+raw_agreement,temporal_observability,PyPI,1.0,1.0,1.0,,22.0,"2,000-replicate case bootstrap percentile 95%",temporal_observability.combined_pre_post
+raw_agreement,temporal_observability,npm,1.0,1.0,1.0,,33.0,"2,000-replicate case bootstrap percentile 95%",temporal_observability.combined_pre_post
+raw_agreement,temporal_observability,overall,1.0,1.0,1.0,,69.0,"2,000-replicate case bootstrap percentile 95%",temporal_observability.combined_pre_post
+raw_agreement,workflow_signal,Maven,0.9743589743589743,0.9230769230769231,1.0,,39.0,"2,000-replicate case bootstrap percentile 95%",workflow_signal.decision
+raw_agreement,workflow_signal,PyPI,1.0,1.0,1.0,,60.0,"2,000-replicate case bootstrap percentile 95%",workflow_signal.decision
+raw_agreement,workflow_signal,npm,0.9666666666666667,0.9166666666666666,1.0,,60.0,"2,000-replicate case bootstrap percentile 95%",workflow_signal.decision
+raw_agreement,workflow_signal,overall,0.9811320754716981,0.9559748427672956,1.0,,159.0,"2,000-replicate case bootstrap percentile 95%",workflow_signal.decision
+temporal_combined_correctness,temporal_observability,Maven,1.0,0.7846891972623643,1.0,14.0,14.0,Wilson 95%,assessable_cases
+temporal_combined_correctness,temporal_observability,PyPI,0.95,0.763868806553258,0.9911185511992047,19.0,20.0,Wilson 95%,assessable_cases
+temporal_combined_correctness,temporal_observability,npm,1.0,0.8928208017449293,1.0,32.0,32.0,Wilson 95%,assessable_cases
+temporal_combined_correctness,temporal_observability,overall,0.9848484848484849,0.9190407973793359,0.9973203594560177,65.0,66.0,Wilson 95%,assessable_cases
+workflow_negative_predictive_value,workflow_signal,Maven,0.95,0.7868517158863679,0.9860413585125819,19.0,20.0,Wilson 95% with finite-population correction,rule_based_negative
+workflow_negative_predictive_value,workflow_signal,PyPI,1.0,0.8529135272548094,1.0,20.0,20.0,Wilson 95% with finite-population correction,rule_based_negative
+workflow_negative_predictive_value,workflow_signal,npm,0.95,0.7967420006812297,0.9838564792659521,19.0,20.0,Wilson 95% with finite-population correction,rule_based_negative
+workflow_negative_predictive_value,workflow_signal,overall,0.9722868217054264,0.9055436285060242,0.9968407896580255,250.85,258.0,Hájek inverse-probability estimate; Wilson 95% using Kish effective n,rule_based_negative
+workflow_positive_predictive_value,workflow_signal,Maven,0.9473684210526315,0.9473684210526315,0.9473684210526315,18.0,19.0,Wilson 95% with finite-population correction,rule_based_positive
+workflow_positive_predictive_value,workflow_signal,PyPI,0.9,0.7941361237156026,0.9490074736124904,36.0,40.0,Wilson 95% with finite-population correction,rule_based_positive
+workflow_positive_predictive_value,workflow_signal,npm,0.8974358974358975,0.7820601462030646,0.9510868545960747,35.0,39.0,Wilson 95% with finite-population correction,rule_based_positive
+workflow_positive_predictive_value,workflow_signal,overall,0.9018274918336717,0.8289143521052874,0.9526671077449133,255.375,283.175,Hájek inverse-probability estimate; Wilson 95% using Kish effective n,rule_based_positive

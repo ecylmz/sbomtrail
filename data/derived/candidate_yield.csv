@@ -1,0 +1,73 @@
+view,source,ecosystem,stage_order,stage,count,denominator,unit,proportion
+ecosystem_attrition,All selected sources,Maven,1,target_ecosystem_manifest,102,102,repository_ecosystem_pair,1.0
+ecosystem_attrition,All selected sources,Maven,2,generation_workflow_signal,19,102,workflow_signal_candidate,0.18627450980392157
+ecosystem_attrition,All selected sources,Maven,3,plausible_twelve_month_pre_post,4,19,workflow_signal_candidate,0.21052631578947367
+ecosystem_attrition,All selected sources,Maven,4,qualifying_historical_lock_path,0,4,workflow_signal_candidate,0.0
+ecosystem_attrition,All selected sources,PyPI,1,target_ecosystem_manifest,230,230,repository_ecosystem_pair,1.0
+ecosystem_attrition,All selected sources,PyPI,2,generation_workflow_signal,115,230,workflow_signal_candidate,0.5
+ecosystem_attrition,All selected sources,PyPI,3,plausible_twelve_month_pre_post,10,115,workflow_signal_candidate,0.08695652173913043
+ecosystem_attrition,All selected sources,PyPI,4,qualifying_historical_lock_path,0,10,workflow_signal_candidate,0.0
+ecosystem_attrition,All selected sources,npm,1,target_ecosystem_manifest,213,213,repository_ecosystem_pair,1.0
+ecosystem_attrition,All selected sources,npm,2,generation_workflow_signal,153,213,workflow_signal_candidate,0.7183098591549296
+ecosystem_attrition,All selected sources,npm,3,plausible_twelve_month_pre_post,22,153,workflow_signal_candidate,0.1437908496732026
+ecosystem_attrition,All selected sources,npm,4,qualifying_historical_lock_path,7,22,workflow_signal_candidate,0.3181818181818182
+source_yield,Bounded GitHub code search,Maven,4,target_ecosystem_manifest,17,499,canonical_repository,0.03406813627254509
+source_yield,Bounded GitHub code search,Maven,5,generation_workflow_signal,17,17,canonical_repository,1.0
+source_yield,Bounded GitHub code search,Maven,6,plausible_twelve_month_pre_post,2,17,canonical_repository,0.11764705882352941
+source_yield,Bounded GitHub code search,Maven,7,qualifying_historical_lock_path,0,2,canonical_repository,0.0
+source_yield,Bounded GitHub code search,PyPI,4,target_ecosystem_manifest,111,499,canonical_repository,0.22244488977955912
+source_yield,Bounded GitHub code search,PyPI,5,generation_workflow_signal,110,111,canonical_repository,0.990990990990991
+source_yield,Bounded GitHub code search,PyPI,6,plausible_twelve_month_pre_post,8,110,canonical_repository,0.07272727272727272
+source_yield,Bounded GitHub code search,PyPI,7,qualifying_historical_lock_path,0,8,canonical_repository,0.0
+source_yield,Bounded GitHub code search,all,1,recall_seed,500,500,recall_seed,1.0
+source_yield,Bounded GitHub code search,all,2,reachable_requested_identity,499,500,requested_repository_identity,0.998
+source_yield,Bounded GitHub code search,all,3,reachable_canonical_repository,499,499,canonical_repository,1.0
+source_yield,Bounded GitHub code search,npm,4,target_ecosystem_manifest,145,499,canonical_repository,0.2905811623246493
+source_yield,Bounded GitHub code search,npm,5,generation_workflow_signal,142,145,canonical_repository,0.9793103448275862
+source_yield,Bounded GitHub code search,npm,6,plausible_twelve_month_pre_post,16,142,canonical_repository,0.11267605633802817
+source_yield,Bounded GitHub code search,npm,7,qualifying_historical_lock_path,4,16,canonical_repository,0.25
+source_yield,Nocera,Maven,4,target_ecosystem_manifest,77,184,canonical_repository,0.41847826086956524
+source_yield,Nocera,Maven,5,generation_workflow_signal,1,77,canonical_repository,0.012987012987012988
+source_yield,Nocera,Maven,6,plausible_twelve_month_pre_post,1,1,canonical_repository,1.0
+source_yield,Nocera,Maven,7,qualifying_historical_lock_path,0,1,canonical_repository,0.0
+source_yield,Nocera,PyPI,4,target_ecosystem_manifest,78,184,canonical_repository,0.42391304347826086
+source_yield,Nocera,PyPI,5,generation_workflow_signal,1,78,canonical_repository,0.01282051282051282
+source_yield,Nocera,PyPI,6,plausible_twelve_month_pre_post,1,1,canonical_repository,1.0
+source_yield,Nocera,PyPI,7,qualifying_historical_lock_path,0,1,canonical_repository,0.0
+source_yield,Nocera,all,1,recall_seed,186,186,recall_seed,1.0
+source_yield,Nocera,all,2,reachable_requested_identity,184,186,requested_repository_identity,0.989247311827957
+source_yield,Nocera,all,3,reachable_canonical_repository,184,184,canonical_repository,1.0
+source_yield,Nocera,npm,4,target_ecosystem_manifest,25,184,canonical_repository,0.1358695652173913
+source_yield,Nocera,npm,5,generation_workflow_signal,3,25,canonical_repository,0.12
+source_yield,Nocera,npm,6,plausible_twelve_month_pre_post,1,3,canonical_repository,0.3333333333333333
+source_yield,Nocera,npm,7,qualifying_historical_lock_path,1,1,canonical_repository,1.0
+source_yield,Novikov,Maven,4,target_ecosystem_manifest,8,153,canonical_repository,0.05228758169934641
+source_yield,Novikov,Maven,5,generation_workflow_signal,1,8,canonical_repository,0.125
+source_yield,Novikov,Maven,6,plausible_twelve_month_pre_post,1,1,canonical_repository,1.0
+source_yield,Novikov,Maven,7,qualifying_historical_lock_path,0,1,canonical_repository,0.0
+source_yield,Novikov,PyPI,4,target_ecosystem_manifest,32,153,canonical_repository,0.20915032679738563
+source_yield,Novikov,PyPI,5,generation_workflow_signal,4,32,canonical_repository,0.125
+source_yield,Novikov,PyPI,6,plausible_twelve_month_pre_post,1,4,canonical_repository,0.25
+source_yield,Novikov,PyPI,7,qualifying_historical_lock_path,0,1,canonical_repository,0.0
+source_yield,Novikov,all,1,recall_seed,153,153,recall_seed,1.0
+source_yield,Novikov,all,2,reachable_requested_identity,153,153,requested_repository_identity,1.0
+source_yield,Novikov,all,3,reachable_canonical_repository,153,153,canonical_repository,1.0
+source_yield,Novikov,npm,4,target_ecosystem_manifest,35,153,canonical_repository,0.22875816993464052
+source_yield,Novikov,npm,5,generation_workflow_signal,8,35,canonical_repository,0.22857142857142856
+source_yield,Novikov,npm,6,plausible_twelve_month_pre_post,5,8,canonical_repository,0.625
+source_yield,Novikov,npm,7,qualifying_historical_lock_path,2,5,canonical_repository,0.4
+source_yield,Wild SBOMs,Maven,4,target_ecosystem_manifest,3,374,canonical_repository,0.008021390374331552
+source_yield,Wild SBOMs,Maven,5,generation_workflow_signal,0,3,canonical_repository,0.0
+source_yield,Wild SBOMs,Maven,6,plausible_twelve_month_pre_post,0,0,canonical_repository,0.0
+source_yield,Wild SBOMs,Maven,7,qualifying_historical_lock_path,0,0,canonical_repository,0.0
+source_yield,Wild SBOMs,PyPI,4,target_ecosystem_manifest,9,374,canonical_repository,0.02406417112299465
+source_yield,Wild SBOMs,PyPI,5,generation_workflow_signal,0,9,canonical_repository,0.0
+source_yield,Wild SBOMs,PyPI,6,plausible_twelve_month_pre_post,0,0,canonical_repository,0.0
+source_yield,Wild SBOMs,PyPI,7,qualifying_historical_lock_path,0,0,canonical_repository,0.0
+source_yield,Wild SBOMs,all,1,recall_seed,500,500,recall_seed,1.0
+source_yield,Wild SBOMs,all,2,reachable_requested_identity,382,500,requested_repository_identity,0.764
+source_yield,Wild SBOMs,all,3,reachable_canonical_repository,374,382,canonical_repository,0.9790575916230366
+source_yield,Wild SBOMs,npm,4,target_ecosystem_manifest,9,374,canonical_repository,0.02406417112299465
+source_yield,Wild SBOMs,npm,5,generation_workflow_signal,0,9,canonical_repository,0.0
+source_yield,Wild SBOMs,npm,6,plausible_twelve_month_pre_post,0,0,canonical_repository,0.0
+source_yield,Wild SBOMs,npm,7,qualifying_historical_lock_path,0,0,canonical_repository,0.0

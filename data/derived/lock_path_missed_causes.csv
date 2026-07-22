@@ -1,0 +1,5 @@
+ecosystem,primary_root_cause,cases,cases_with_rename_or_copy_history,cases_requiring_nondefault_ref
+PyPI,candidate_set_omission_root_or_mixed,2,0,0
+npm,bounded_history_truncation,1,1,0
+npm,candidate_set_omission_nested_only,3,2,0
+npm,candidate_set_omission_root_or_mixed,4,2,0

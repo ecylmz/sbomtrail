@@ -1,0 +1,13 @@
+rater,ecosystem,specifications,satisfying_specifications
+adjudicated_review,Maven,12,0
+adjudicated_review,PyPI,12,0
+adjudicated_review,npm,12,12
+independent_reviewer_a,Maven,12,0
+independent_reviewer_a,PyPI,12,11
+independent_reviewer_a,npm,12,12
+independent_reviewer_b,Maven,12,0
+independent_reviewer_b,PyPI,12,0
+independent_reviewer_b,npm,12,12
+primary_rule_based_assessment,Maven,12,0
+primary_rule_based_assessment,PyPI,12,0
+primary_rule_based_assessment,npm,12,12
