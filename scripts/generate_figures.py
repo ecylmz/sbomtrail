@@ -7,6 +7,7 @@ import numpy as np
 import polars as pl
 
 ROOT = Path(__file__).resolve().parents[1]
+plt.rcParams["svg.hashsalt"] = "sbomtrail-feasibility-artifact-v1"
 COLORS = {"npm": "#4C78A8", "Maven": "#E69F00", "PyPI": "#2A9D8F"}
 STAGES = (
     "target_ecosystem_manifest",
@@ -17,7 +18,7 @@ STAGES = (
 
 
 def save_svg(fig: plt.Figure, path: Path) -> None:
-    fig.savefig(path)
+    fig.savefig(path, metadata={"Date": None})
     text = path.read_text(encoding="utf-8")
     path.write_text(
         "\n".join(line.rstrip() for line in text.splitlines()) + "\n",
@@ -42,7 +43,9 @@ def candidate_attrition() -> None:
             color=COLORS[ecosystem],
             label=ecosystem,
         )
-    ax.set_xticks(range(4), ("Manifest", "Workflow signal", "12-month history", "Historical lock"))
+    ax.set_xticks(
+        range(4), ("Manifest", "Workflow signal", "12-month history", "Historical lock")
+    )
     ax.set_ylabel("Retention from manifest (%)")
     ax.set_ylim(0, 100)
     ax.grid(axis="y", alpha=0.25)
@@ -69,7 +72,9 @@ def validation_estimates() -> None:
     estimate = metrics["estimate"].to_numpy()
     lower = metrics["ci95_lower"].to_numpy()
     upper = metrics["ci95_upper"].to_numpy()
-    ax.errorbar(estimate, y, xerr=np.vstack((estimate - lower, upper - estimate)), fmt="o")
+    ax.errorbar(
+        estimate, y, xerr=np.vstack((estimate - lower, upper - estimate)), fmt="o"
+    )
     ax.set_yticks(y, metrics["metric"].to_list())
     ax.set_xlim(0.75, 1.01)
     ax.set_xlabel("Estimate")

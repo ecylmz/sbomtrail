@@ -35,7 +35,9 @@ def main() -> None:
         sections.append(f"## {filename}\n\n{markdown_table(frame)}")
     output = ROOT / "tables" / "reproduced_summary.md"
     output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text("# Reproduced aggregate summaries\n\n" + "\n\n".join(sections) + "\n")
+    output.write_text(
+        "# Reproduced aggregate summaries\n\n" + "\n\n".join(sections) + "\n"
+    )
     print(output)
 
 

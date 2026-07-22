@@ -24,7 +24,7 @@ summary and analytical plots from the released CSV files.
   `data/source_versions.csv`;
 - code that reads the released results and regenerates summary tables and
   figures;
-- a locked Python environment;
+- a Python 3.12 environment with locked dependencies;
 - licensing information.
 
 ## Deliberately excluded

@@ -8,6 +8,6 @@ independent_reviewer_a,npm,12,12
 independent_reviewer_b,Maven,12,0
 independent_reviewer_b,PyPI,12,0
 independent_reviewer_b,npm,12,12
-primary_rule_based_assessment,Maven,12,0
-primary_rule_based_assessment,PyPI,12,0
-primary_rule_based_assessment,npm,12,12
+rule_based_assessment,Maven,12,0
+rule_based_assessment,PyPI,12,0
+rule_based_assessment,npm,12,12

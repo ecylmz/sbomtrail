@@ -79,7 +79,7 @@
 
 ## feasibility_results.csv
 
-| criterion | ecosystem | numerator | denominator | observed_value | required_value | applied_in_primary_assessment | satisfied |
+| criterion | ecosystem | numerator | denominator | observed_value | required_value | applied_in_recorded_assessment | satisfied |
 |---|---|---|---|---|---|---|---|
 | requested_identity_recovery | overall | 1211.0 | 1332.0 | 0.909 | 0.9 | True | True |
 | generation_workflow_candidates | npm | 153.0 | 1.0 | 153.0 | 100.0 | True | True |
@@ -247,9 +247,9 @@
 | independent_reviewer_b | Maven | 12 | 0 |
 | independent_reviewer_b | PyPI | 12 | 0 |
 | independent_reviewer_b | npm | 12 | 12 |
-| primary_rule_based_assessment | Maven | 12 | 0 |
-| primary_rule_based_assessment | PyPI | 12 | 0 |
-| primary_rule_based_assessment | npm | 12 | 12 |
+| rule_based_assessment | Maven | 12 | 0 |
+| rule_based_assessment | PyPI | 12 | 0 |
+| rule_based_assessment | npm | 12 | 12 |
 
 ## threshold_family_summary.csv
 
