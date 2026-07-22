@@ -21,9 +21,14 @@ def markdown_table(frame: pl.DataFrame) -> str:
 def main() -> None:
     sections = []
     for filename in (
+        "candidate_yield.csv",
         "feasibility_results.csv",
+        "advisory_availability.csv",
         "human_validation_summary.csv",
         "lock_path_classifications.csv",
+        "lock_path_missed_causes.csv",
+        "complexity_scores.csv",
+        "complexity_sensitivity_summary.csv",
         "threshold_family_summary.csv",
     ):
         frame = pl.read_csv(ROOT / "data" / "derived" / filename)

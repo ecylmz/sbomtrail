@@ -18,6 +18,8 @@ summary and analytical plots from the released CSV files.
 ## Included
 
 - aggregate and ecosystem-level results under `data/derived/`;
+- a readable snapshot of the released aggregate tables in
+  `tables/reproduced_summary.md`;
 - exact public source versions and retrieval dates in
   `data/source_versions.csv`;
 - code that reads the released results and regenerates summary tables and
