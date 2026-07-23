@@ -15,6 +15,13 @@ make reproduce
 The command creates the locked environment and regenerates the aggregate table
 summary and analytical plots from the released CSV files.
 
+## Cite the archived release
+
+Release `v1` is archived at
+[https://doi.org/10.5281/zenodo.21508133](https://doi.org/10.5281/zenodo.21508133).
+The repository also provides machine-readable citation metadata in
+`CITATION.cff`.
+
 ## Included
 
 - aggregate and ecosystem-level results under `data/derived/`;

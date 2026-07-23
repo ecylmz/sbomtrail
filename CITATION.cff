@@ -5,6 +5,7 @@ version: "v1"
 date-released: 2026-07-23
 type: software
 license: MIT
+doi: "10.5281/zenodo.21508133"
 repository-code: "https://github.com/ecylmz/sbomtrail"
 abstract: >-
   Aggregate reproduction package for an outcome-blind feasibility and
