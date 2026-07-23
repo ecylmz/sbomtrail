@@ -1,0 +1,25 @@
+cff-version: 1.2.0
+message: "If you use this aggregate reproduction artifact, please cite the archived release."
+title: "SBOMTrail feasibility-analysis artifact"
+version: "v1"
+date-released: 2026-07-23
+type: software
+license: MIT
+repository-code: "https://github.com/ecylmz/sbomtrail"
+abstract: >-
+  Aggregate reproduction package for an outcome-blind feasibility and
+  measurement audit of longitudinal operational SBOM studies using selected
+  public GitHub data.
+authors:
+  - given-names: "Emre Can"
+    family-names: "Yılmaz"
+    affiliation: "Samsun Vocational School, Ondokuz Mayis University"
+  - given-names: "Recai"
+    family-names: "Oktaş"
+    affiliation: "Computer Engineering Department, Engineering Faculty, Ondokuz Mayis University"
+keywords:
+  - software bill of materials
+  - software supply chain security
+  - mining software repositories
+  - measurement validity
+  - reproducibility

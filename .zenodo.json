@@ -1,0 +1,26 @@
+{
+  "creators": [
+    {
+      "name": "Yılmaz, Emre Can",
+      "affiliation": "Samsun Vocational School, Ondokuz Mayis University"
+    },
+    {
+      "name": "Oktaş, Recai",
+      "affiliation": "Computer Engineering Department, Engineering Faculty, Ondokuz Mayis University"
+    }
+  ],
+  "title": "SBOMTrail feasibility-analysis artifact",
+  "description": "Aggregate reproduction package for an outcome-blind feasibility and measurement audit of longitudinal operational SBOM studies using selected public GitHub data.",
+  "version": "v1",
+  "access_right": "open",
+  "license": "MIT",
+  "upload_type": "software",
+  "language": "eng",
+  "keywords": [
+    "software bill of materials",
+    "software supply chain security",
+    "mining software repositories",
+    "measurement validity",
+    "reproducibility"
+  ]
+}
