@@ -106,7 +106,9 @@ excerpts. See `configs/revision_v1/evidence_ledger.yaml` for the field contract,
   measured and can make a run incomplete.
 - The 89.3-million-identity Wild-SBOM GitHub-origin frame is too large for
   repository-by-repository API verification. It is an offline recall/overlap
-  frame, not automatically verified workflow evidence.
+  frame, not automatically verified workflow evidence. The primary verification
+  universe is the union of Nocera/Novikov identities, complete frozen-query
+  results, and complete reverse reusable-workflow call results.
 - The frozen human forms and upstream archives are not redistributed here;
   their declared hashes are retained, while the derived compatibility evidence
   is public.

@@ -1,6 +1,7 @@
 schema_version: 1
-methodology_version: sbomtrail-reviewer-redesign-v1
-amendment_id: AMENDMENT-004
+methodology_version: sbomtrail-reviewer-redesign-v1.1
+amendment_id: AMENDMENT-005
+supersedes_methodology_freeze: 8124d3c
 frozen_on: 2026-08-13
 
 scientific_scope:
@@ -79,16 +80,27 @@ candidate_sources:
       rule: enumerate_every_parseable_github_identity
       artifact_authority: data_sources.yaml
     - id: wild-sboms
-      rule: enumerate_every_parseable_github_origin_in_the_pinned_origin_artifact
+      rule: enumerate_every_parseable_github_origin_as_offline_recall_overlap_frame
       artifact_authority: data_sources.yaml
+      role: offline_recall_and_overlap_frame_not_repository_verification_universe
       score_revision_and_date_fields: diagnostic_only
       filename_token_filter: none
       top_k_limit: none
+      repository_by_repository_api_or_history_verification: false
+      rationale: >-
+        The pinned artifact contains 89,332,588 syntactically unique GitHub
+        identities. An upstream content occurrence does not itself establish a
+        qualifying generation workflow, and exhaustive per-repository API and
+        Git-history verification is not operationally or scientifically
+        defensible. Preserve the complete uncapped frame for deterministic
+        intersection and overlap diagnostics; do not infer candidate absence,
+        prevalence, or saturation from unverified rows.
     - id: github-100k-sboms
       rule: >-
-        Enumerate every parseable repository identity as a low-specificity
-        recall channel; independently verify workflow evidence and never treat
-        the researcher-generated SBOM as operational evidence.
+        Enumerate every parseable repository identity as a nominal-pool and
+        overlap frame; independently verify workflow evidence only for
+        identities also recalled by a primary candidate channel, and never
+        treat the researcher-generated SBOM as operational evidence.
       artifact_authority: data_sources.yaml
   optional_low_specificity_sources:
     - id: beyond-compliance
@@ -105,6 +117,16 @@ candidate_sources:
     default_branch_only: true
     global_repository_limit: none
     preserve_all_query_memberships_before_deduplication: true
+  primary_verification_universe:
+    union:
+      - every_nocera_adoption_identity
+      - every_novikov_policy_identity
+      - every_complete_partitioned_repository_search_result
+      - every_complete_reverse_reusable_workflow_call_result
+    restriction: >-
+      This is a bounded selected-source and frozen-query universe, not a census
+      of GitHub or all custom generators. If any search partition or reverse
+      iteration is incomplete, scarcity and saturation claims are prohibited.
   never_candidate_truth_without_independent_workflow_verification:
     - github-100k-sboms
     - beyond-compliance
