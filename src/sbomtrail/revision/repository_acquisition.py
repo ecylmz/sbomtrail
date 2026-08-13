@@ -306,6 +306,7 @@ def _load_resumed_result(
     run_id: str,
     contract: LocalGitContract,
     source_snapshot_sha256: str,
+    code_commit: str,
 ) -> RepositoryAcquisitionResult | None:
     if not manifest_path.exists() and not checkpoint_path.exists():
         return None
@@ -318,6 +319,7 @@ def _load_resumed_result(
         "methodology_sha256": contract.methodology_sha256,
         "access_profile": contract.access_profile,
         "source_snapshot_sha256": source_snapshot_sha256,
+        "code_commit": code_commit,
         "github_node_id": request.github_node_id,
         "pinned_default_tip_sha": request.pinned_default_tip_sha,
     }
@@ -550,6 +552,7 @@ def acquire_repository(
     run_id: str,
     contract: LocalGitContract,
     source_snapshot_sha256: str,
+    code_commit: str,
     token: str | None = None,
     runner: GitRunner | None = None,
     now: Callable[[], datetime] = _now,
@@ -557,6 +560,8 @@ def acquire_repository(
     """Acquire and verify one pinned history, or record an indeterminate state."""
 
     _validate_request(request)
+    if not _SHA1.fullmatch(code_commit):
+        raise ValueError("code_commit must be a lowercase 40-character Git SHA-1")
     runner = runner or GitRunner()
     key, repository, pinned_ref, identity, manifest_path, checkpoint_path = _paths(
         cache_root, run_id, request
@@ -569,6 +574,7 @@ def acquire_repository(
         run_id=run_id,
         contract=contract,
         source_snapshot_sha256=source_snapshot_sha256,
+        code_commit=code_commit,
     )
     if resumed is not None:
         return resumed
@@ -633,6 +639,7 @@ def acquire_repository(
         "methodology_sha256": contract.methodology_sha256,
         "access_profile": contract.access_profile,
         "source_snapshot_sha256": source_snapshot_sha256,
+        "code_commit": code_commit,
         "github_node_id": request.github_node_id,
         "canonical_repository": request.canonical_repository,
         "default_branch": request.default_branch,
@@ -675,6 +682,7 @@ def acquire_repository(
         "methodology_sha256": contract.methodology_sha256,
         "access_profile": contract.access_profile,
         "source_snapshot_sha256": source_snapshot_sha256,
+        "code_commit": code_commit,
         "github_node_id": request.github_node_id,
         "pinned_default_tip_sha": request.pinned_default_tip_sha,
         "manifest_path": str(manifest_path.relative_to(cache_root)),
@@ -697,6 +705,7 @@ def write_acquisition_run_summary(
     run_id: str,
     contract: LocalGitContract,
     source_snapshot_path: Path,
+    code_commit: str,
     results: Sequence[RepositoryAcquisitionResult],
 ) -> str:
     """Write an immutable, credential-free run summary and return its SHA-256."""
@@ -714,6 +723,7 @@ def write_acquisition_run_summary(
         "access_profile": contract.access_profile,
         "source_snapshot_path": str(source_snapshot_path),
         "source_snapshot_sha256": sha256_file(source_snapshot_path),
+        "code_commit": code_commit,
         "repository_count": len(results),
         "state_counts": dict(sorted(states.items())),
         "failure_counts": dict(sorted(failures.items())),

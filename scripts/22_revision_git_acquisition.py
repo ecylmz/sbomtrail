@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import subprocess
 from collections import Counter
 from pathlib import Path
 
@@ -75,6 +76,9 @@ def _load_requests(path: Path) -> tuple[RepositoryAcquisitionRequest, ...]:
 def main() -> int:
     args = parse_args()
     contract = load_local_git_contract(args.methodology)
+    code_commit = subprocess.run(
+        ["git", "rev-parse", "HEAD"], check=True, capture_output=True, text=True
+    ).stdout.strip()
     requests = _load_requests(args.repository_snapshot)
     source_sha = sha256_file(args.repository_snapshot)
     if not args.execute:
@@ -85,6 +89,7 @@ def main() -> int:
                     "run_id": args.run_id,
                     "methodology_sha256": contract.methodology_sha256,
                     "source_snapshot_sha256": source_sha,
+                    "code_commit": code_commit,
                     "eligible_node_tip_count": len(requests),
                     "fetch_contract": {
                         "access_profile": contract.access_profile,
@@ -108,6 +113,7 @@ def main() -> int:
             run_id=args.run_id,
             contract=contract,
             source_snapshot_sha256=source_sha,
+            code_commit=code_commit,
             token=None,
         )
         for request in requests
@@ -119,6 +125,7 @@ def main() -> int:
         run_id=args.run_id,
         contract=contract,
         source_snapshot_path=args.repository_snapshot,
+        code_commit=code_commit,
         results=results,
     )
     state_counts = Counter(result.state.value for result in results)

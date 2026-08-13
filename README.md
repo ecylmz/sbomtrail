@@ -46,6 +46,19 @@ unfinished query families. Any cap collision, missing page, failed retry, or
 start/end drift remains incomplete; it is never converted into negative
 evidence.
 
+An interrupted or incomplete cache can be audited without another network
+request:
+
+```bash
+make diagnose-discovery
+```
+
+The diagnostic inventories all 62 frozen query families and every immutable
+request/body receipt. Unless every query has a valid, drift-stable checkpoint,
+it reports `DISCOVERY_INCOMPLETE` and explicitly withholds candidate-union and
+saturation outputs. Runtime timestamps remain in a separately labelled
+non-scientific diagnostic file.
+
 After every frozen query has a complete checkpoint, materialize normalized,
 stable-sorted Parquet evidence and a content-hash manifest with:
 
@@ -86,6 +99,21 @@ private ref without a depth limit, verifies the complete tip ancestry and Git
 connectivity, and records immutable manifests/checkpoints. Missing objects,
 shallow history, failed connectivity, or a tip mismatch yield
 `INDETERMINATE`; none can support a negative classification.
+
+After a code-bound acquisition run has written every repository manifest and
+its summary, validate the complete summary-to-checkpoint-to-manifest hash chain
+and materialize minimized public evidence with:
+
+```bash
+RUN_ID=revision-v1-public-v3 make git-acquisition-evidence
+```
+
+This step rejects partial or mixed runs, pre-provenance runs without a 40-hex
+code commit, and non-public transport. The released Parquet retains canonical
+repository identity, pinned tip, ancestry hash/count, completeness checks,
+state, reason code, and code/config/source revisions. It excludes raw remote
+URLs, local cache paths, timestamps, failure details, examined source objects,
+and credentials.
 
 ### Advisory source-to-evidence replay
 

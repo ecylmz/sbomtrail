@@ -17,6 +17,8 @@ from sbomtrail.revision.repository_acquisition import (
     write_acquisition_run_summary,
 )
 
+CODE_COMMIT = "a" * 40
+
 
 class _Clock:
     def __init__(self) -> None:
@@ -102,6 +104,7 @@ def test_exact_tip_acquisition_is_complete_immutable_and_resumable(tmp_path: Pat
         run_id="fixture-run",
         contract=contract,
         source_snapshot_sha256="a" * 64,
+        code_commit=CODE_COMMIT,
         token=secret,
         now=_Clock(),
     )
@@ -133,6 +136,7 @@ def test_exact_tip_acquisition_is_complete_immutable_and_resumable(tmp_path: Pat
         run_id="fixture-run",
         contract=contract,
         source_snapshot_path=snapshot,
+        code_commit=CODE_COMMIT,
         results=(first,),
     )
     summary = json.loads(summary_path.read_text())
@@ -148,6 +152,7 @@ def test_exact_tip_acquisition_is_complete_immutable_and_resumable(tmp_path: Pat
         run_id="fixture-run",
         contract=contract,
         source_snapshot_sha256="a" * 64,
+        code_commit=CODE_COMMIT,
         token=secret,
         now=_Clock(),
     )
@@ -173,6 +178,7 @@ def test_missing_required_examined_object_is_indeterminate(tmp_path: Path) -> No
         run_id="missing-object",
         contract=contract,
         source_snapshot_sha256="b" * 64,
+        code_commit=CODE_COMMIT,
         now=_Clock(),
     )
     assert result.state is AcquisitionState.INDETERMINATE
@@ -194,6 +200,7 @@ def test_shallow_cache_is_indeterminate_and_preserves_completed_check_state(
         run_id="complete-run",
         contract=contract,
         source_snapshot_sha256="c" * 64,
+        code_commit=CODE_COMMIT,
         now=_Clock(),
     )
     (complete.repository_path / "shallow").write_text(f"{tip}\n")
@@ -203,6 +210,7 @@ def test_shallow_cache_is_indeterminate_and_preserves_completed_check_state(
         run_id="shallow-run",
         contract=contract,
         source_snapshot_sha256="c" * 64,
+        code_commit=CODE_COMMIT,
         now=_Clock(),
     )
     assert result.state is AcquisitionState.INDETERMINATE
