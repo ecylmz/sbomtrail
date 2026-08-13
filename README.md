@@ -34,7 +34,7 @@ To execute live, append-only static GitHub code-search retrieval explicitly:
 
 ```bash
 export GITHUB_TOKEN=YOUR_TOKEN
-RUN_ID=revision-v1-search-v3 make execute-static-discovery
+RUN_ID=revision-v1-search-v4 make execute-static-discovery
 ```
 
 Retrieval uses the frozen API version and query manifest. It recursively
@@ -51,7 +51,7 @@ An interrupted or incomplete cache can be audited without another network
 request:
 
 ```bash
-RUN_ID=revision-v1-search-v3 make diagnose-discovery
+RUN_ID=revision-v1-search-v4 make diagnose-discovery
 ```
 
 The diagnostic inventories all 62 frozen query families and every immutable
@@ -64,7 +64,7 @@ After every frozen query has a complete checkpoint, materialize the authenticate
 static-search intermediate (not final candidate outputs) with:
 
 ```bash
-RUN_ID=revision-v1-search-v3 make materialize-discovery
+RUN_ID=revision-v1-search-v4 make materialize-discovery
 ```
 
 This command refuses partial checkpoint sets and writes `STATIC_SEARCH_COMPLETE`
@@ -78,7 +78,7 @@ point is reached:
 
 ```bash
 export GITHUB_TOKEN=YOUR_TOKEN
-RUN_ID=revision-v1-search-v3 \
+RUN_ID=revision-v1-search-v4 \
 INITIAL_REPOSITORIES=/path/to/initial-repositories.json \
 READY_SOURCE_SNAPSHOT=data/evidence/revision_v1/repositories/repository_snapshot.parquet \
 make reverse-composite
@@ -93,7 +93,7 @@ its receipt-complete bundle under
 Only after that bundle validates, materialize final discovery outputs:
 
 ```bash
-RUN_ID=revision-v1-search-v3 \
+RUN_ID=revision-v1-search-v4 \
 COMPOSITE_MANIFEST=data/processed/revision_v1/reverse-composite/composite.json \
 COMPOSITE_EVIDENCE_ROOT=data/processed/revision_v1/reverse-composite \
 make materialize-final-discovery
