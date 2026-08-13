@@ -22,7 +22,16 @@ from sbomtrail.revision.github_discovery import DiscoveryCheckpointStore, QueryR
 
 
 def _query(query_id: str, channel: str) -> QueryRetrieval:
-    membership = RecallMembership(query_id, channel, f"{query_id}:size-0-1", "NODE", "p", "b")
+    membership = RecallMembership(
+        query_id,
+        channel,
+        f"{query_id}:size-0-1",
+        "NODE",
+        "p",
+        "b",
+        "owner/repository",
+        123,
+    )
     boundary = SearchBoundarySnapshot(f"{query_id}:size-0-1", 1, (membership.blob_key,))
     return QueryRetrieval(
         query_id,

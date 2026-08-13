@@ -1,8 +1,8 @@
 # Provenance and reproduction map
 
 The revised code and configuration in this artifact were exported from the
-private research workspace through discovery-output commit
-`280ccda9986cacf8194266538da567bd59d34dc8`. The public repository commit that
+private research workspace through discovery-provenance commit
+`c47635f92dd4a288830934e5eb8cd7c876f8b183`. The public repository commit that
 contains this document is the authoritative revision for public replay; the
 private commit records its research-workspace origin.
 

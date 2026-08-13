@@ -22,7 +22,11 @@ TOKEN = "test-token-must-never-be-persisted"
 
 def _item(repository: str, suffix: str) -> dict[str, Any]:
     return {
-        "repository": {"node_id": repository},
+        "repository": {
+            "node_id": repository,
+            "full_name": f"owner/{repository.lower()}",
+            "id": int(repository.removeprefix("R")),
+        },
         "path": f".github/workflows/{suffix}.yml",
         "sha": suffix * 40,
     }

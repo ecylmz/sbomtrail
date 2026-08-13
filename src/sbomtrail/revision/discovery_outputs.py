@@ -100,6 +100,8 @@ def build_discovery_frames(
                 "repository_node_id": pl.String,
                 "path": pl.String,
                 "blob_sha": pl.String,
+                "repository_full_name": pl.String,
+                "repository_database_id": pl.Int64,
             },
         ),
         "query_completeness": _frame(

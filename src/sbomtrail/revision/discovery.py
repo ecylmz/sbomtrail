@@ -297,6 +297,8 @@ class RecallMembership:
     repository_node_id: str
     path: str
     blob_sha: str
+    repository_full_name: str | None = None
+    repository_database_id: int | None = None
 
     @property
     def blob_key(self) -> tuple[str, str, str]:

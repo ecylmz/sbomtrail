@@ -137,7 +137,7 @@ class ImmutableResponseCache:
         }
         record_id = hashlib.sha256(_canonical_json(identity)).hexdigest()
         manifest = {
-            "schema_version": 1,
+            "schema_version": 2,
             "record_id": record_id,
             **identity,
             "request_headers": {
@@ -380,7 +380,7 @@ class DiscoveryCheckpointStore:
         if not query.complete:
             return
         payload = {
-            "schema_version": 1,
+            "schema_version": 2,
             "config_sha256": self.config_sha256,
             "query_id": query.query_id,
             "memberships": [
@@ -391,6 +391,8 @@ class DiscoveryCheckpointStore:
                     "repository_node_id": row.repository_node_id,
                     "path": row.path,
                     "blob_sha": row.blob_sha,
+                    "repository_full_name": row.repository_full_name,
+                    "repository_database_id": row.repository_database_id,
                 }
                 for row in query.memberships
             ],
@@ -422,7 +424,7 @@ class DiscoveryCheckpointStore:
             return None
         payload = json.loads(path.read_text(encoding="utf-8"))
         if (
-            payload.get("schema_version") != 1
+            payload.get("schema_version") != 2
             or payload.get("config_sha256") != self.config_sha256
             or payload.get("query_id") != query.query_id
         ):
@@ -695,17 +697,7 @@ class GitHubDiscoveryOrchestrator:
                 )
             )
         memberships = (
-            tuple(
-                RecallMembership(
-                    query.query_id,
-                    query.channel,
-                    partition_id,
-                    repository_node_id,
-                    path,
-                    blob_sha,
-                )
-                for repository_node_id, path, blob_sha in keys
-            )
+            _recall_memberships(all_items, query, partition_id)
             if preserve_memberships
             else ()
         )
@@ -764,6 +756,58 @@ def _blob_keys(
             )
         keys.add((node_id, path, blob_sha))
     return tuple(sorted(keys))
+
+
+def _recall_memberships(
+    items: Sequence[Mapping[str, Any]], query: QueryDefinition, partition_id: str
+) -> tuple[RecallMembership, ...]:
+    """Preserve repository identity fields from the same search response."""
+
+    rows: dict[tuple[str, str, str], RecallMembership] = {}
+    for item in items:
+        repository = item.get("repository")
+        if not isinstance(repository, dict):
+            raise _invalid_response(query.query_id, partition_id, None, "repository must be object")
+        node_id = repository.get("node_id")
+        full_name = repository.get("full_name")
+        database_id = repository.get("id")
+        path = item.get("path")
+        blob_sha = item.get("sha")
+        if (
+            not isinstance(node_id, str)
+            or not node_id
+            or not isinstance(full_name, str)
+            or not full_name
+            or not isinstance(database_id, int)
+            or isinstance(database_id, bool)
+            or not isinstance(path, str)
+            or not path
+            or not isinstance(blob_sha, str)
+            or not blob_sha
+        ):
+            raise _invalid_response(
+                query.query_id,
+                partition_id,
+                None,
+                "item lacks repository node/full-name/database identity, path, or sha",
+            )
+        key = (node_id, path, blob_sha)
+        row = RecallMembership(
+            query.query_id,
+            query.channel,
+            partition_id,
+            node_id,
+            path,
+            blob_sha,
+            full_name,
+            database_id,
+        )
+        if key in rows and rows[key] != row:
+            raise _invalid_response(
+                query.query_id, partition_id, None, "repository identity drift within page set"
+            )
+        rows[key] = row
+    return tuple(sorted(rows.values()))
 
 
 def _invalid_response(

@@ -37,7 +37,8 @@ uv run python scripts/19_revision_candidate_discovery.py --execute
 
 Retrieval uses the frozen API version and query manifest. It recursively
 partitions capped searches, fetches every page, preserves every query/partition
-membership, repeats leaf boundaries to detect source drift, and writes raw
+membership with same-response repository identity, repeats leaf boundaries to
+detect source drift, and writes raw
 responses plus credential-free request manifests under the ignored cache. Each
 completed query is checkpointed, so an interrupted long run resumes only from
 unfinished query families. Any cap collision, missing page, failed retry, or

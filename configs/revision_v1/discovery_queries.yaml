@@ -37,6 +37,7 @@ partition_algorithm:
   secondary_rate_limit_rule: honor_retry_after_then_resume
   deduplicate_blob_key: [repository_node_id, path, blob_sha]
   preserve_membership_key: [query_id, partition_id, repository_node_id, path, blob_sha]
+  preserve_repository_identity_fields: [repository_full_name, repository_database_id]
 
 iterative_reverse_call_search:
   enabled: true
