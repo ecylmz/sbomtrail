@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import fnmatch
+import re
 from dataclasses import dataclass
 from datetime import date, datetime
 from enum import StrEnum
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
+
+import yaml
 
 from sbomtrail.revision.local_git import (
     CommitState,
@@ -15,6 +18,7 @@ from sbomtrail.revision.local_git import (
     changed_paths_by_commit,
     path_changes_by_commit,
     present_paths,
+    read_blob,
 )
 from sbomtrail.revision.temporal import EvidenceClassification, shift_utc_calendar_months
 
@@ -77,6 +81,97 @@ class EcosystemPathSpec:
         root = sorted(basenames | patterns)
         nested = [f":(glob)**/{value}" for value in root]
         return tuple([*root, *nested])
+
+
+def load_ecosystem_path_specs(methodology_path: Path) -> dict[str, EcosystemPathSpec]:
+    """Load exact manifest/dependency families from the frozen methodology."""
+
+    payload = yaml.safe_load(methodology_path.read_text(encoding="utf-8"))
+    if not isinstance(payload, dict) or payload.get("schema_version") != 1:
+        raise ValueError("unsupported methodology config")
+    raw_ecosystems = payload.get("ecosystems")
+    boundary = payload.get("project_boundaries")
+    if not isinstance(raw_ecosystems, dict) or not isinstance(boundary, dict):
+        raise ValueError("methodology lacks ecosystem or boundary rules")
+    excluded = boundary.get("excluded_path_segments")
+    if not isinstance(excluded, list) or not all(isinstance(item, str) for item in excluded):
+        raise ValueError("invalid excluded path segments")
+    specs: dict[str, EcosystemPathSpec] = {}
+    for ecosystem, raw in raw_ecosystems.items():
+        if not isinstance(ecosystem, str) or not isinstance(raw, dict):
+            raise ValueError("invalid ecosystem config")
+        manifests = raw.get("manifest_basenames", [])
+        manifest_patterns = raw.get("manifest_patterns", [])
+        families = raw.get("resolved_dependency_families", [])
+        if not isinstance(manifests, list) or not isinstance(manifest_patterns, list):
+            raise ValueError(f"invalid manifest rules: {ecosystem}")
+        if not isinstance(families, list):
+            raise ValueError(f"invalid dependency families: {ecosystem}")
+        parsed_families: list[PathFamily] = []
+        for family in families:
+            if not isinstance(family, dict) or not isinstance(family.get("id"), str):
+                raise ValueError(f"invalid dependency family: {ecosystem}")
+            basenames = family.get("basenames", [])
+            patterns = family.get("patterns", [])
+            if not isinstance(basenames, list) or not isinstance(patterns, list):
+                raise ValueError(f"invalid dependency paths: {ecosystem}/{family['id']}")
+            parsed_families.append(
+                PathFamily(
+                    family["id"],
+                    tuple(str(item) for item in basenames),
+                    tuple(str(item) for item in patterns),
+                )
+            )
+        specs[ecosystem] = EcosystemPathSpec(
+            ecosystem=ecosystem,
+            manifest_basenames=tuple(str(item) for item in manifests),
+            manifest_patterns=tuple(str(item) for item in manifest_patterns),
+            resolved_families=tuple(parsed_families),
+            excluded_path_segments=tuple(excluded),
+        )
+    return specs
+
+
+_EXACT_REQUIREMENT = re.compile(
+    r"^[A-Za-z0-9][A-Za-z0-9._-]*(?:\[[A-Za-z0-9_,.-]+\])?\s*={2,3}\s*[^\s*<>=!~;]+"
+    r"(?:\s+--hash=sha256:[0-9a-fA-F]{64})*$"
+)
+_IMMUTABLE_VCS = re.compile(
+    r"^(?:[A-Za-z0-9][A-Za-z0-9._-]*\s*@\s*)?(?:git\+|https?://|ssh://).+@"
+    r"[0-9a-fA-F]{40}(?:#[^\s]+)?$"
+)
+
+
+def strict_requirements_are_resolved(content: bytes) -> bool:
+    """Qualify only environment-independent exact requirements lines."""
+
+    try:
+        text = content.decode("utf-8")
+    except UnicodeDecodeError:
+        return False
+    active = 0
+    for raw_line in text.splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        active += 1
+        if line.startswith("-") or ";" in line or "\\" in line:
+            return False
+        if not _EXACT_REQUIREMENT.fullmatch(line) and not _IMMUTABLE_VCS.fullmatch(line):
+            return False
+    return active > 0
+
+
+def _qualifying_family(
+    history: FirstParentHistory,
+    state: CommitState,
+    path: str,
+    spec: EcosystemPathSpec,
+) -> str | None:
+    family = spec.dependency_family(path)
+    if family != "strict_pinned_requirements":
+        return family
+    return family if strict_requirements_are_resolved(read_blob(history, state.sha, path)) else None
 
 
 @dataclass(frozen=True)
@@ -180,7 +275,11 @@ def scan_project_history(
             )
         occurrences: list[DependencyOccurrence] = []
         for path in dependencies:
-            family = spec.dependency_family(path)
+            try:
+                family = _qualifying_family(history, state, path, spec)
+            except GitCommandError as error:
+                errors.append(f"{state.sha}:{path}:{error}")
+                continue
             if family is None:
                 continue
             directory = _directory(path)
@@ -277,7 +376,11 @@ def scan_project_history_dag_compatibility(
         manifest_by_directory = {_directory(path): path for path in manifests}
         occurrences: list[DependencyOccurrence] = []
         for path in sorted(present):
-            family = spec.dependency_family(path)
+            try:
+                family = _qualifying_family(history, state, path, spec)
+            except GitCommandError as error:
+                errors.append(f"{sha}:{path}:{error}")
+                continue
             manifest = manifest_by_directory.get(_directory(path))
             if family is None or manifest is None:
                 continue

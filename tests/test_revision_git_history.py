@@ -22,11 +22,22 @@ from sbomtrail.revision import (
     scan_project_history,
     shift_utc_calendar_months,
 )
+from sbomtrail.revision.dependency_history import (
+    load_ecosystem_path_specs,
+    strict_requirements_are_resolved,
+)
 
 NPM_SPEC = EcosystemPathSpec(
     ecosystem="npm",
     manifest_basenames=("package.json",),
     resolved_families=(PathFamily("npm", ("package-lock.json",)),),
+)
+PYPI_REQUIREMENTS_SPEC = EcosystemPathSpec(
+    ecosystem="PyPI",
+    manifest_basenames=("pyproject.toml",),
+    resolved_families=(
+        PathFamily("strict_pinned_requirements", patterns=("requirements*.txt",)),
+    ),
 )
 
 
@@ -228,3 +239,37 @@ def test_shallow_history_forces_indeterminate(tmp_path: Path) -> None:
     )
     assert not history.complete
     assert result.classification is EvidenceClassification.INDETERMINATE
+
+
+def test_methodology_path_specs_and_strict_requirements_are_exact() -> None:
+    specs = load_ecosystem_path_specs(Path("configs/revision_v1/methodology.yaml"))
+    assert set(specs) == {"npm", "Maven", "PyPI"}
+    assert specs["Maven"].resolved_families == ()
+    assert specs["PyPI"].dependency_family("nested/requirements-prod.txt") == (
+        "strict_pinned_requirements"
+    )
+    assert strict_requirements_are_resolved(b"alpha==1.2.3\nbeta===2.0\n")
+    assert strict_requirements_are_resolved(
+        b"pkg @ git+https://example.invalid/pkg.git@0123456789abcdef0123456789abcdef01234567\n"
+    )
+    assert not strict_requirements_are_resolved(b"alpha>=1.2\n")
+    assert not strict_requirements_are_resolved(b"alpha==1.2; python_version > '3.10'\n")
+    assert not strict_requirements_are_resolved(b"-r common.txt\n")
+    assert not strict_requirements_are_resolved(b"# comments only\n")
+
+
+def test_history_uses_requirements_content_not_filename_alone(tmp_path: Path) -> None:
+    repository = tmp_path / "requirements"
+    _initialize(repository)
+    base = datetime(2021, 1, 1, tzinfo=UTC)
+    _write(repository, "pyproject.toml", "[project]\nname='fixture'\n")
+    _write(repository, "requirements.txt", "alpha>=1\n")
+    loose_sha = _commit(repository, "range", base)
+    _write(repository, "requirements.txt", "alpha==1.2.3\n")
+    exact_sha = _commit(repository, "pin", base + timedelta(days=1))
+
+    history = scan_first_parent_history(repository, "HEAD")
+    project = scan_project_history(history, PYPI_REQUIREMENTS_SPEC)
+    assert project.complete
+    assert {row.state.sha for row in project.occurrences} == {exact_sha}
+    assert loose_sha not in {row.state.sha for row in project.occurrences}

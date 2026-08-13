@@ -233,6 +233,14 @@ def path_exists(history: FirstParentHistory, commit_sha: str, path: str) -> bool
     return path.encode("utf-8", errors="surrogateescape") in output.split(b"\x00")
 
 
+def read_blob(history: FirstParentHistory, commit_sha: str, path: str) -> bytes:
+    """Read one scientifically examined blob, failing on missing promisor data."""
+
+    output = _run_git(history.repository, ["show", f"{commit_sha}:{path}"], binary=True)
+    assert isinstance(output, bytes)
+    return output
+
+
 def present_paths(
     history: FirstParentHistory,
     commit_sha: str,

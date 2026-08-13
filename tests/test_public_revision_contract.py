@@ -70,6 +70,7 @@ def test_documented_stage_modules_are_present() -> None:
         "repository",
         "repository_retrieval",
         "workflow",
+        "indirect_workflow",
         "invocation",
         "temporal",
         "local_git",

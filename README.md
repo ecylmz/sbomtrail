@@ -86,9 +86,12 @@ parameters are under `configs/revision_v1/`. Important boundaries include:
 - no global 500-repository stop;
 - exact generator/action vocabulary and pinned evidence documents;
 - executable YAML nodes rather than raw-text regex matches;
-- explicit direct, script, task, and reusable-workflow planning;
+- explicit direct, local-script, package-script, Make/Just/Task, composite,
+  local-reusable, and pinned external-reusable workflow resolution;
 - repository node IDs, redirects, default branches, and pinned tips;
 - root, arbitrary-depth nested, deleted, and moved historical paths;
+- content validation for strict pinned-requirements evidence; filenames alone
+  do not qualify;
 - no 100-node history cap;
 - `POSITIVE`, `NEGATIVE`, `INDETERMINATE`, `EXCLUDED`, and
   `NOT_APPLICABLE` states;
