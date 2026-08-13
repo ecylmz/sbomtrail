@@ -176,6 +176,41 @@ discrepancy records, worked examples, and a timestamp-free manifest. The input
 downloads total roughly 370 MB; the released normalized Parquet evidence is
 about 37 MB. Raw archives are not redistributed.
 
+### Outcome-free feasibility frontier
+
+After candidate discovery is complete and the population ledger has been
+materialized, enumerate every predeclared feasibility specification with:
+
+```bash
+RUN_ID=revision-v1-frontier-v1 \
+DISCOVERY_DIAGNOSTIC=/path/to/discovery_diagnostic_summary.json \
+DISCOVERY_MANIFEST=/path/to/diagnostic_manifest.json \
+POPULATION_LEDGER=/path/to/repository_ecosystem_ledger.parquet \
+POPULATION_MANIFEST=/path/to/measurement_manifest.json \
+make feasibility-frontier
+```
+
+The target rejects discovery diagnostics unless they report `COMPLETE` with
+candidate outputs authorized. The frontier implementation then verifies the
+population, discovery, and released advisory artifacts against their manifests
+before reading them. It evaluates all 5,832 frozen specifications per ecosystem
+without treatment assignments, remediation events, or outcome data.
+
+An exact nominal-pool pair table may be supplied only together with its
+authenticated manifest:
+
+```bash
+NOMINAL_POOL=/path/to/nominal_pool_pairs.parquet \
+NOMINAL_POOL_MANIFEST=/path/to/nominal_pool_manifest.json \
+make feasibility-frontier # with the required variables above
+```
+
+When those two optional inputs are absent, every pool screen remains
+`INDETERMINATE_MEASUREMENT`. Even when present, the pool is only an exact raw
+repository-ecosystem headcount with candidate identities excluded; it is not a
+verified untreated comparison group and does not establish overlap, common
+support, or historical comparability.
+
 ## Measurement chain
 
 ```mermaid

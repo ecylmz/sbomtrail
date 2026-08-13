@@ -1,4 +1,4 @@
-.PHONY: reproduce validate verify-evidence plan-discovery diagnose-discovery materialize-discovery retrieve-repositories plan-git-acquisition execute-git-acquisition git-acquisition-evidence git-acquisition-evidence-bridge population-measurement advisory-evidence legacy-aggregate
+.PHONY: reproduce validate verify-evidence plan-discovery diagnose-discovery materialize-discovery retrieve-repositories plan-git-acquisition execute-git-acquisition git-acquisition-evidence git-acquisition-evidence-bridge population-measurement advisory-evidence feasibility-frontier legacy-aggregate
 
 reproduce:
 	$(MAKE) validate
@@ -47,6 +47,16 @@ verify-evidence:
 
 advisory-evidence:
 	uv run python scripts/23_revision_advisory_outputs.py --output data/reproduced/revision_v1/advisory
+
+feasibility-frontier:
+	test -n "$${RUN_ID}"
+	test -n "$${DISCOVERY_DIAGNOSTIC}"
+	test -n "$${DISCOVERY_MANIFEST}"
+	test -n "$${POPULATION_LEDGER}"
+	test -n "$${POPULATION_MANIFEST}"
+	if test -n "$${NOMINAL_POOL}" || test -n "$${NOMINAL_POOL_MANIFEST}"; then test -n "$${NOMINAL_POOL}"; test -n "$${NOMINAL_POOL_MANIFEST}"; fi
+	uv run python -c 'import json, sys; p = json.load(open(sys.argv[1], encoding="utf-8")); assert p.get("status") == "COMPLETE" and p.get("candidate_outputs_authorized") is True, "discovery is not COMPLETE and authorized"' "$${DISCOVERY_DIAGNOSTIC}"
+	set -- scripts/28_revision_feasibility_frontier.py --frontier-config configs/revision_v1/feasibility_frontier.yaml --population-ledger "$${POPULATION_LEDGER}" --population-manifest "$${POPULATION_MANIFEST}" --advisory-entries data/evidence/revision_v1/advisory/advisory_entries.parquet --advisory-summary data/evidence/revision_v1/advisory/advisory_source_summary.parquet --advisory-manifest data/evidence/revision_v1/advisory/manifest.json --discovery-diagnostic "$${DISCOVERY_DIAGNOSTIC}" --discovery-manifest "$${DISCOVERY_MANIFEST}" --output-directory "$${FRONTIER_OUTPUT_DIRECTORY:-data/reproduced/revision_v1/feasibility-frontier}" --run-id "$${RUN_ID}"; if test -n "$${NOMINAL_POOL}"; then set -- "$$@" --nominal-pool "$${NOMINAL_POOL}" --nominal-pool-manifest "$${NOMINAL_POOL_MANIFEST}"; fi; uv run python "$$@"
 
 legacy-aggregate:
 	uv sync --extra analysis --frozen
