@@ -40,6 +40,7 @@ def test_documented_stage_modules_are_present() -> None:
         "discovery",
         "github_discovery",
         "repository",
+        "repository_retrieval",
         "workflow",
         "invocation",
         "temporal",

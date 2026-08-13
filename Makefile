@@ -1,4 +1,4 @@
-.PHONY: reproduce validate plan-discovery materialize-discovery legacy-aggregate
+.PHONY: reproduce validate plan-discovery materialize-discovery retrieve-repositories legacy-aggregate
 
 reproduce:
 	$(MAKE) validate
@@ -16,6 +16,9 @@ plan-discovery:
 
 materialize-discovery:
 	uv run python scripts/20_revision_discovery_outputs.py
+
+retrieve-repositories:
+	uv run python scripts/21_revision_repository_snapshots.py
 
 legacy-aggregate:
 	uv sync --extra analysis --frozen

@@ -55,6 +55,17 @@ make materialize-discovery
 This command refuses partial checkpoint sets; it cannot emit a scientific
 candidate table when even one frozen query is absent or incomplete.
 
+Given the versioned ready-source identity map, canonicalize repositories and
+pin their default-branch tips with:
+
+```bash
+make retrieve-repositories
+```
+
+The GraphQL snapshot layer checkpoints every requested identity, retains the
+same-response canonical node/database identifiers and tip SHA, and records
+unavailable repositories as `INDETERMINATE` rather than negative.
+
 ## Measurement chain
 
 ```mermaid
