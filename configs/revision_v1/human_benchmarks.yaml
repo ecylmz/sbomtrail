@@ -4,6 +4,10 @@ new_human_coding_permitted: false
 label_tuning_permitted: false
 
 inputs:
+  - id: original_coder_a_frozen_evidence
+    path: validation/human-audit-pack/coder-a/cases.json
+    sha256: 0dc1681e53b62c90f4147505d17b74d6fc5c67b95cd676f45c7bcc30829a79ee
+    roles: [workflow_case_level_evidence, temporal_case_level_evidence]
   - id: original_human_consensus
     path: validation/human-audit-pack/adjudication/consensus.json
     sha256: 5a363228bd43575812ae3069d48e27b6e4f6e2dac91604cb0c16f9aa0b8af9bd
@@ -102,6 +106,12 @@ noncommensurate_revised_constructs:
     Frozen human labels do not validate these revised constructs. Validate them
     with synthetic, invariant, cross-implementation, and replay tests; do not
     score new-family or shifted-proxy decisions as human false positives.
+
+workflow_temporal_replay:
+  workflow_mode: direct_structural_compatibility_on_frozen_workflow_files
+  missing_indirect_project_files: ABSTAIN_NOT_HUMAN_VALIDATED
+  temporal_mode: reproduce_frozen_case_level_human_assessment_only
+  revised_proxy_human_validation_claim_permitted: false
 
 reporting:
   required:

@@ -66,6 +66,24 @@ The GraphQL snapshot layer checkpoints every requested identity, retains the
 same-response canonical node/database identifiers and tip SHA, and records
 unavailable repositories as `INDETERMINATE` rather than negative.
 
+Plan exact local-Git acquisition for those pinned tips without network access:
+
+```bash
+make plan-git-acquisition
+```
+
+The public snapshot input is
+`data/evidence/revision_v1/repositories/repository_snapshot.parquet`; the
+corresponding main-workspace default is under `data/processed/`.
+
+To execute the append-only acquisition, add `--execute` to
+`scripts/22_revision_git_acquisition.py` and supply `GITHUB_TOKEN` when needed.
+Each cache is keyed by GitHub node ID, fetches the exact pinned tip into a
+private ref without a depth limit, verifies the complete tip ancestry and Git
+connectivity, and records immutable manifests/checkpoints. Missing objects,
+shallow history, failed connectivity, or a tip mismatch yield
+`INDETERMINATE`; none can support a negative classification.
+
 ## Measurement chain
 
 ```mermaid

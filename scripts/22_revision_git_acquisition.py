@@ -1,0 +1,146 @@
+"""Plan or resume pinned local-Git acquisition from repository_snapshot.parquet."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+from collections import Counter
+from pathlib import Path
+
+import polars as pl
+
+from sbomtrail.io import sha256_file
+from sbomtrail.revision.repository_acquisition import (
+    RepositoryAcquisitionRequest,
+    acquire_repository,
+    load_local_git_contract,
+    request_from_snapshot,
+    write_acquisition_run_summary,
+)
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        description=(
+            "Acquire exact pinned default-tip ancestry into node-ID-keyed bare partial clones. "
+            "The default is a read-only plan; --execute enables Git network retrieval."
+        )
+    )
+    parser.add_argument(
+        "--repository-snapshot",
+        type=Path,
+        default=Path("data/processed/revision_v1/repositories/repository_snapshot.parquet"),
+    )
+    parser.add_argument(
+        "--methodology",
+        type=Path,
+        default=Path("configs/revision_v1/methodology.yaml"),
+    )
+    parser.add_argument(
+        "--cache-root",
+        type=Path,
+        default=Path("data/cache/git/revision-v1"),
+    )
+    parser.add_argument("--run-id", required=True)
+    parser.add_argument("--execute", action="store_true")
+    return parser.parse_args()
+
+
+def _load_requests(path: Path) -> tuple[RepositoryAcquisitionRequest, ...]:
+    frame = pl.read_parquet(path)
+    required_columns = {
+        "state",
+        "github_node_id",
+        "canonical_repository",
+        "default_branch",
+        "pinned_default_tip_sha",
+    }
+    absent = sorted(required_columns - set(frame.columns))
+    if absent:
+        raise ValueError(f"repository snapshot lacks required columns: {absent}")
+    eligible = frame.filter(pl.col("state") == "ELIGIBLE").sort(
+        ["github_node_id", "pinned_default_tip_sha", "canonical_repository"]
+    )
+    requests_by_key: dict[tuple[str, str], RepositoryAcquisitionRequest] = {}
+    for row in eligible.iter_rows(named=True):
+        request = request_from_snapshot(row)
+        key = (request.github_node_id, request.pinned_default_tip_sha)
+        previous = requests_by_key.get(key)
+        if previous is not None and previous != request:
+            raise ValueError(f"conflicting canonical snapshots for node/tip {key}")
+        requests_by_key[key] = request
+    return tuple(requests_by_key[key] for key in sorted(requests_by_key))
+
+
+def main() -> int:
+    args = parse_args()
+    contract = load_local_git_contract(args.methodology)
+    requests = _load_requests(args.repository_snapshot)
+    source_sha = sha256_file(args.repository_snapshot)
+    if not args.execute:
+        print(
+            json.dumps(
+                {
+                    "mode": "DRY_RUN",
+                    "run_id": args.run_id,
+                    "methodology_sha256": contract.methodology_sha256,
+                    "source_snapshot_sha256": source_sha,
+                    "eligible_node_tip_count": len(requests),
+                    "fetch_contract": {
+                        "bare": contract.bare,
+                        "shallow": contract.shallow,
+                        "single_branch": contract.single_branch,
+                        "partial_filter": contract.partial_filter,
+                        "fetch_exact_pinned_tip": contract.fetch_exact_pinned_tip,
+                    },
+                },
+                indent=2,
+                sort_keys=True,
+            )
+        )
+        return 0
+
+    # This variable is read once and passed only through the subprocess environment.
+    # It is never put in argv, the repository config, checkpoints, manifests, or output.
+    token = os.environ.get("GITHUB_TOKEN")
+    results = [
+        acquire_repository(
+            request,
+            cache_root=args.cache_root,
+            run_id=args.run_id,
+            contract=contract,
+            source_snapshot_sha256=source_sha,
+            token=token,
+        )
+        for request in requests
+    ]
+    summary_path = args.cache_root / "runs" / args.run_id / "summary.json"
+    summary_sha = write_acquisition_run_summary(
+        summary_path,
+        cache_root=args.cache_root,
+        run_id=args.run_id,
+        contract=contract,
+        source_snapshot_path=args.repository_snapshot,
+        results=results,
+    )
+    state_counts = Counter(result.state.value for result in results)
+    print(
+        json.dumps(
+            {
+                "mode": "EXECUTE",
+                "run_id": args.run_id,
+                "repository_count": len(results),
+                "state_counts": dict(sorted(state_counts.items())),
+                "summary_path": str(summary_path),
+                "summary_sha256": summary_sha,
+            },
+            indent=2,
+            sort_keys=True,
+        )
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
