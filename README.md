@@ -44,6 +44,16 @@ unfinished query families. Any cap collision, missing page, failed retry, or
 start/end drift remains incomplete; it is never converted into negative
 evidence.
 
+After every frozen query has a complete checkpoint, materialize normalized,
+stable-sorted Parquet evidence and a content-hash manifest with:
+
+```bash
+make materialize-discovery
+```
+
+This command refuses partial checkpoint sets; it cannot emit a scientific
+candidate table when even one frozen query is absent or incomplete.
+
 ## Measurement chain
 
 ```mermaid

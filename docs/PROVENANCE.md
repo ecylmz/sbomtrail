@@ -1,14 +1,14 @@
 # Provenance and reproduction map
 
 The revised code and configuration in this artifact were exported from the
-private research workspace through methodology-scope commit
-`5f6bf02d43df3d027fd7cfc4355e6f370db1687b`. The public repository commit that
+private research workspace through discovery-output commit
+`280ccda9986cacf8194266538da567bd59d34dc8`. The public repository commit that
 contains this document is the authoritative revision for public replay; the
 private commit records its research-workspace origin.
 
 | Scientific stage | Public implementation | Frozen contract | Expected evidence |
 |---|---|---|---|
-| Candidate discovery | `revision/discovery.py`, `revision/github_discovery.py`, script 19 | `discovery_queries.yaml` | immutable responses, request manifests, checkpoints, recall memberships |
+| Candidate discovery | `revision/discovery.py`, `revision/github_discovery.py`, `revision/discovery_outputs.py`, scripts 19–20 | `discovery_queries.yaml` | immutable responses, request manifests, checkpoints, recall memberships, completeness/yield/overlap Parquets |
 | Repository identity | `revision/repository.py` | `methodology.yaml` | requested identity, node ID, canonical name, pinned default tip |
 | Workflow evidence | `revision/workflow.py`, `revision/invocation.py` | `generator_registry.yaml` | executable node, invocation chain, match reason, unresolved state |
 | Temporal evidence | `revision/temporal.py`, `revision/local_git.py` | `methodology.yaml` | first qualifying first-parent state, commit SHA/date, completeness |
