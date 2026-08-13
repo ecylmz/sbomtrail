@@ -1,7 +1,8 @@
-.PHONY: reproduce validate plan-discovery materialize-discovery retrieve-repositories plan-git-acquisition legacy-aggregate
+.PHONY: reproduce validate verify-evidence plan-discovery materialize-discovery retrieve-repositories plan-git-acquisition advisory-evidence legacy-aggregate
 
 reproduce:
 	$(MAKE) validate
+	$(MAKE) verify-evidence
 	$(MAKE) plan-discovery
 	$(MAKE) legacy-aggregate
 
@@ -22,6 +23,12 @@ retrieve-repositories:
 
 plan-git-acquisition:
 	uv run python scripts/22_revision_git_acquisition.py --repository-snapshot data/evidence/revision_v1/repositories/repository_snapshot.parquet --run-id revision-v1-example
+
+verify-evidence:
+	cd data/evidence && shasum -a 256 -c SHA256SUMS
+
+advisory-evidence:
+	uv run python scripts/23_revision_advisory_outputs.py --output data/reproduced/revision_v1/advisory
 
 legacy-aggregate:
 	uv sync --extra analysis --frozen

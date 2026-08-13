@@ -23,10 +23,11 @@ repositories.
 make reproduce
 ```
 
-This command validates the implementation, prints a zero-network discovery
-plan for all frozen query families, and regenerates the historical aggregate
-tables/figures. The dry plan reports the config hash, query count, result cap,
-and initial partitions without making a request.
+This command validates the implementation, verifies every released evidence
+hash, prints a zero-network discovery plan for all frozen query families, and
+regenerates the historical aggregate tables/figures. The dry plan reports the
+config hash, query count, result cap, and initial partitions without making a
+request.
 
 To execute live, append-only GitHub code-search retrieval explicitly:
 
@@ -84,6 +85,24 @@ connectivity, and records immutable manifests/checkpoints. Missing objects,
 shallow history, failed connectivity, or a tip mismatch yield
 `INDETERMINATE`; none can support a negative classification.
 
+### Advisory source-to-evidence replay
+
+`data_sources.yaml` gives exact URLs, filenames, sizes, and SHA-256 values for
+the three OSV archives and the commit-pinned reviewed/unreviewed GitHub
+Advisory Database snapshot. Place those files under the declared
+`data/raw/advisory/` paths, then run:
+
+```bash
+make advisory-evidence
+```
+
+The command verifies every archive before opening it, streams JSON without
+extracting source trees, excludes withdrawn records under the frozen rule, and
+rebuilds normalized affected entries, source summaries, cross-source
+discrepancy records, worked examples, and a timestamp-free manifest. The input
+downloads total roughly 370 MB; the released normalized Parquet evidence is
+about 37 MB. Raw archives are not redistributed.
+
 ## Measurement chain
 
 ```mermaid
@@ -128,6 +147,18 @@ It also contains the fresh Nocera/Novikov repository snapshot ledger: 318
 eligible repositories with pinned default-tip SHAs, 12 explicit archived
 exclusions, and 2 unavailable `INDETERMINATE` rows. These are identity/source
 states, not generation-workflow or feasibility classifications.
+
+The advisory evidence contains 296,685 target-ecosystem affected entries and
+21,771 alias-connected, package-matched comparison components, together with
+source-structure skip counts and six deterministic worked examples. These are
+representation comparisons, not claims that OSV or GHAD is more correct.
+
+The earlier-stage validation evidence contains 159 workflow and 69 temporal
+case rows. Direct-only workflow parsing abstains when the frozen package lacks
+files needed to resolve indirect calls. The temporal table is explicitly a
+historical reference and does not claim that old human decisions validate the
+revised first-parent introduction proxy. Frozen coder source files are not
+redistributed; their required hashes and replay implementation are included.
 
 Raw GitHub API response bodies are not committed. They can contain source text
 and personal fields. The retrieval layer instead produces:

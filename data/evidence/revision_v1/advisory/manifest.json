@@ -1,0 +1,21 @@
+{
+  "code_commit": "7dd3507a3e81678428fdfce3c708db690c22e3dd",
+  "data_sources_config_sha256": "972a335fd37d206fe9702ecd8ae22ef6bcd31154cf461ad02d164cf035616923",
+  "ledger_config_sha256": "dc0781629a5cd05effc8465364f232fde1bdc2f4b44bd1310e02107a588dc4a2",
+  "methodology_config_sha256": "101710a533fc2853abec1bf722b0cda18084ac3decda9b45828918fa0f7dc142",
+  "outputs": {
+    "advisory_cross_source_discrepancies.parquet": "08aad7a85419c5b7efd87e511560295bd8359e31f7831426e2af1fe2e2371a69",
+    "advisory_entries.parquet": "8d5426b8f0239c995ae6151c749324c420dc46c67679e633e061cc2284b2e0ce",
+    "advisory_source_summary.parquet": "0e66744ff7e7ec4ce662366d0d4948acf65a7d3bdc72eb8d7024e5d7a05568a6",
+    "advisory_worked_examples.parquet": "7dfd5af819d32df22ba30688de2498ad80c7f499e94c2d396b61dde9103dbd88"
+  },
+  "run_id": "revision-v1-frozen-advisory",
+  "schema_version": 1,
+  "source_hashes": {
+    "github-advisory-database/repository-snapshot": "25a2e9da8fd0500baeabeff0ceafc885ca2fd0258273ff5bea70cd4456913ee0",
+    "osv-bulk/maven": "61c7b19d8c838a3c3ba9c84f066a401c4074efcb9d27aae02ee816d31de286a8",
+    "osv-bulk/npm": "17a8da57eb4f6d6a0e89a5d53f05d1ddd7bf381b03629bd7f4e135b8fe975a5c",
+    "osv-bulk/pypi": "c8cc0eee9268ca42e9c612b0671d0a489ae9489b46bdd5a8cd9995c3f658cf7d"
+  },
+  "status": "COMPLETE"
+}

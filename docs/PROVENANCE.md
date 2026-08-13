@@ -1,8 +1,9 @@
 # Provenance and reproduction map
 
 The revised code and configuration in this artifact were exported from the
-private research workspace through indirect-measurement commit
-`b1fa06e7088bce74df03518e355297a37e88e706`. The public repository commit that
+private research workspace through validation-output commit
+`779e29b7d45636ef4d99ac37d1caebb4e17f1d16`. The
+public repository commit that
 contains this document is the authoritative revision for public replay; the
 private commit records its research-workspace origin.
 
@@ -13,7 +14,8 @@ private commit records its research-workspace origin.
 | Workflow evidence | `revision/workflow.py`, `revision/invocation.py`, `revision/indirect_workflow.py` | `generator_registry.yaml`, `methodology.yaml` | executable node, complete direct/local/external invocation chain, match reason, unresolved state |
 | Temporal evidence | `revision/temporal.py`, `revision/local_git.py` | `methodology.yaml` | first qualifying first-parent state, commit SHA/date, completeness |
 | Dependency history | `revision/dependency_history.py`, `revision/local_git.py` | `methodology.yaml` | every-state project/path evidence, pre/post state, completeness |
-| Advisory evidence | `revision/advisory.py` | `methodology.yaml` | normalized affected entries, aliases, ranges/events, discrepancy class |
+| Advisory evidence | `revision/advisory.py`, `revision/advisory_outputs.py`, script 23 | `methodology.yaml`, `data_sources.yaml` | normalized affected entries, aliases, ranges/events, source summary, discrepancy class, worked examples |
+| Frozen-human regression | `revision/human_benchmark_replay.py`, `revision/earlier_benchmark_replay.py`, script 24 | `human_benchmarks.yaml` | lock compatibility, direct workflow compatibility/abstention, historical temporal reference |
 | Decision ledger | `revision/evidence_ledger.py` | `evidence_ledger.yaml` | typed normalized tables, provenance links, explicit decision state |
 | Feasibility grid | contract only until the population run passes | `feasibility_frontier.yaml` | predeclared grid, denominators, source-local results |
 
@@ -26,8 +28,10 @@ shasum -a 256 -c SHA256SUMS
 ```
 
 They do not contain new human coding and do not validate the broadened revised
-measurement construct. Population outputs, tables, and figures are intentionally
-absent until all blocking retrieval and validation gates pass.
+measurement construct. Advisory and earlier-stage tables under
+`data/evidence/revision_v1/` are derived from the frozen sources named in their
+manifests. Population workflow/history classifications, manuscript tables, and
+figures are intentionally absent until all blocking retrieval gates pass.
 
 `data/evidence/revision_v1/repositories/` is the fresh ready-source identity
 snapshot produced at research commit `a2feede8e779a56b2133c190a3384be2643f9d64`.

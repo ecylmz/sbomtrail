@@ -375,7 +375,13 @@ def _normalize_record(
     result: list[NormalizedAdvisoryEntry] = []
     for index, raw_entry in enumerate(affected):
         entry = _mapping(raw_entry, f"{record_id}.affected[{index}]")
-        package = _mapping(entry.get("package"), f"{record_id}.affected[{index}].package")
+        package_value = entry.get("package")
+        if package_value is None:
+            # OSV permits package-less Git-range entries. The frozen scientific
+            # unit is a package affected entry, so these are counted upstream as
+            # source-structure diagnostics but do not become package evidence.
+            continue
+        package = _mapping(package_value, f"{record_id}.affected[{index}].package")
         ecosystem = _nonempty_string(package.get("ecosystem"), "package.ecosystem")
         if ecosystem not in policy.ecosystems:
             continue
@@ -484,8 +490,8 @@ def _source_representation(entries: Sequence[NormalizedAdvisoryEntry]) -> dict[s
             )
             for kind in EVENT_KINDS
         },
-        "versions_only": sorted(entry.versions_only_representation for entry in entries),
-        "withdrawn": sorted(entry.withdrawn for entry in entries),
+        "versions_only": sorted({entry.versions_only_representation for entry in entries}),
+        "withdrawn": sorted({entry.withdrawn for entry in entries}),
         "record_count": len({entry.source_advisory_id for entry in entries}),
         "entry_count": len(entries),
     }

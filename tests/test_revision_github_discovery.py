@@ -7,10 +7,12 @@ from pathlib import Path
 from typing import Any
 
 import httpx
+import pytest
 
 from sbomtrail.revision.discovery import load_discovery_config
 from sbomtrail.revision.github_discovery import (
     DiscoveryCheckpointStore,
+    ExclusiveDiscoveryRunLock,
     GitHubCodeSearchClient,
     GitHubDiscoveryOrchestrator,
     ImmutableResponseCache,
@@ -18,6 +20,17 @@ from sbomtrail.revision.github_discovery import (
 
 CONFIG = Path("configs/revision_v1/discovery_queries.yaml")
 TOKEN = "test-token-must-never-be-persisted"
+
+
+def test_live_cache_lock_rejects_concurrent_writer(tmp_path: Path) -> None:
+    with (
+        ExclusiveDiscoveryRunLock(tmp_path),
+        pytest.raises(RuntimeError, match="another live discovery process"),
+        ExclusiveDiscoveryRunLock(tmp_path),
+    ):
+        raise AssertionError("second writer must not enter")
+    with ExclusiveDiscoveryRunLock(tmp_path):
+        assert json.loads((tmp_path / ".execute.lock").read_text())["pid"] > 0
 
 
 def _item(repository: str, suffix: str) -> dict[str, Any]:

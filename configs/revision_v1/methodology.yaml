@@ -383,6 +383,12 @@ advisory_processing:
     Maven: exact_trimmed_group_id_colon_artifact_id_case_preserved
   explicit_fixed_event: affected_range_event_with_fixed_key
   preserve_versions_only_entries: true
+  affected_entry_eligibility: >-
+    Require a package mapping with a nonempty package name and one of the three
+    target ecosystems. Package-less Git-range entries and entries for other
+    ecosystems are outside the package-affected-entry unit; skip and count them
+    separately. A present but malformed package mapping remains a blocking
+    source-schema error.
   source_local_units:
     - affected_entry
     - source_record
@@ -403,6 +409,10 @@ advisory_processing:
       - versions_only_representation
       - withdrawn_state
       - record_granularity
+    boolean_state_comparison: >-
+      Compare the set of distinct per-entry boolean states for versions-only and
+      withdrawn representation. Entry multiplicity is evaluated only by the
+      separate record-granularity comparison.
     unresolved_rule: preserve_as_unmapped_not_missing_or_incorrect
   correctness_ranking_permitted: false
   worked_example_selection: >-

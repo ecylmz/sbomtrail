@@ -1,0 +1,36 @@
+schema_version: 1
+sources:
+  - id: github-advisory-database
+    version: d94ad47d0f2016e121b6d251f490e890714f8916
+    license: CC-BY-4.0
+    local_path: data/raw/advisory/github-advisory-database
+    artifacts:
+      - id: repository-snapshot
+        url: https://codeload.github.com/github/advisory-database/tar.gz/d94ad47d0f2016e121b6d251f490e890714f8916
+        local_name: advisory-database-d94ad47d.tar.gz
+        expected_sha256: 25a2e9da8fd0500baeabeff0ceafc885ca2fd0258273ff5bea70cd4456913ee0
+        role: commit_frozen_snapshot
+
+  - id: osv-bulk
+    version: snapshot-2026-07-18
+    license: Mixed upstream licenses; preserve per-record source attribution
+    local_path: data/raw/advisory/osv-bulk
+    artifacts:
+      - id: npm
+        url: https://storage.googleapis.com/osv-vulnerabilities/npm/all.zip
+        local_name: npm-all-2026-07-18.zip
+        expected_size_bytes: 211986681
+        expected_sha256: 17a8da57eb4f6d6a0e89a5d53f05d1ddd7bf381b03629bd7f4e135b8fe975a5c
+        role: npm_advisory_snapshot
+      - id: maven
+        url: https://storage.googleapis.com/osv-vulnerabilities/Maven/all.zip
+        local_name: Maven-all-2026-07-18.zip
+        expected_size_bytes: 9755473
+        expected_sha256: 61c7b19d8c838a3c3ba9c84f066a401c4074efcb9d27aae02ee816d31de286a8
+        role: maven_advisory_snapshot
+      - id: pypi
+        url: https://storage.googleapis.com/osv-vulnerabilities/PyPI/all.zip
+        local_name: PyPI-all-2026-07-18.zip
+        expected_size_bytes: 31902026
+        expected_sha256: c8cc0eee9268ca42e9c612b0671d0a489ae9489b46bdd5a8cd9995c3f658cf7d
+        role: pypi_advisory_snapshot

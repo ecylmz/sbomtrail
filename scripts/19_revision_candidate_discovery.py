@@ -12,6 +12,7 @@ from sbomtrail.logging import configure_logging
 from sbomtrail.revision.discovery import load_discovery_config
 from sbomtrail.revision.github_discovery import (
     DiscoveryCheckpointStore,
+    ExclusiveDiscoveryRunLock,
     GitHubCodeSearchClient,
     GitHubDiscoveryOrchestrator,
     ImmutableResponseCache,
@@ -50,15 +51,16 @@ def main() -> int:
     token = os.environ.get("GITHUB_TOKEN")
     if not token:
         raise SystemExit("GITHUB_TOKEN is required only with --execute")
-    cache = ImmutableResponseCache(args.cache)
-    checkpoints = DiscoveryCheckpointStore(args.cache / "checkpoints", config.sha256)
-    with GitHubCodeSearchClient(
-        token=token,
-        api_version=config.github_api_version,
-        cache=cache,
-        retry_schedule_seconds=config.retry_schedule_seconds,
-    ) as client:
-        result = GitHubDiscoveryOrchestrator(config, client, checkpoints).run()
+    with ExclusiveDiscoveryRunLock(args.cache):
+        cache = ImmutableResponseCache(args.cache)
+        checkpoints = DiscoveryCheckpointStore(args.cache / "checkpoints", config.sha256)
+        with GitHubCodeSearchClient(
+            token=token,
+            api_version=config.github_api_version,
+            cache=cache,
+            retry_schedule_seconds=config.retry_schedule_seconds,
+        ) as client:
+            result = GitHubDiscoveryOrchestrator(config, client, checkpoints).run()
     summary = {
         "complete": result.complete,
         "config_sha256": result.config_sha256,

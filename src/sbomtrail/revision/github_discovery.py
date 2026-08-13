@@ -8,6 +8,7 @@ performs network access.
 
 from __future__ import annotations
 
+import fcntl
 import hashlib
 import json
 import os
@@ -68,6 +69,38 @@ class GitHubRetrievalError(RuntimeError):
     def __init__(self, failure: RetrievalFailure) -> None:
         super().__init__(failure.message)
         self.failure = failure
+
+
+class ExclusiveDiscoveryRunLock:
+    """Prevent concurrent live writers from sharing one discovery cache."""
+
+    def __init__(self, cache_root: Path) -> None:
+        self.path = cache_root / ".execute.lock"
+        self._handle: Any | None = None
+
+    def __enter__(self) -> ExclusiveDiscoveryRunLock:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        handle = self.path.open("a+", encoding="utf-8")
+        try:
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            handle.close()
+            raise RuntimeError(
+                f"another live discovery process owns cache lock: {self.path}"
+            ) from None
+        handle.seek(0)
+        handle.truncate()
+        handle.write(json.dumps({"pid": os.getpid()}, sort_keys=True) + "\n")
+        handle.flush()
+        os.fsync(handle.fileno())
+        self._handle = handle
+        return self
+
+    def __exit__(self, _type: object, _value: object, _traceback: object) -> None:
+        if self._handle is not None:
+            fcntl.flock(self._handle.fileno(), fcntl.LOCK_UN)
+            self._handle.close()
+            self._handle = None
 
 
 @dataclass(frozen=True)

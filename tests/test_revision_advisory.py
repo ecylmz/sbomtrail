@@ -80,6 +80,24 @@ def test_osv_normalization_excludes_withdrawn_and_preserves_event_order() -> Non
     )
 
 
+def test_package_less_git_affected_entry_is_outside_package_unit() -> None:
+    record = {
+        "id": "OSV-GIT-ONLY",
+        "affected": [
+            {
+                "ranges": [
+                    {
+                        "type": "GIT",
+                        "repo": "https://example.test/repository",
+                        "events": [{"introduced": "0"}],
+                    }
+                ]
+            }
+        ],
+    }
+    assert normalize_osv_records("osv-bulk", (record,)) == ()
+
+
 def test_all_target_ecosystems_parse_and_range_order_is_scientific_data() -> None:
     records = [
         _record("OSV-NPM", ecosystem="npm", package="Left_Pad"),
@@ -165,6 +183,24 @@ def test_unmapped_records_are_not_labeled_missing_or_incorrect() -> None:
     entries = normalize_osv_records("osv-bulk", [_record("OSV-ONLY")])
     assert map_cross_source_entries(entries)[0].cross_source_mapping_id is None
     assert decompose_cross_source_discrepancies(entries) == ()
+
+
+def test_boolean_state_comparison_is_not_confounded_by_record_multiplicity() -> None:
+    osv = normalize_osv_records(
+        "osv-bulk",
+        [
+            _record("OSV-ONE", aliases=["CVE-SAME"], package="same"),
+            _record("OSV-TWO", aliases=["CVE-SAME"], package="same"),
+        ],
+    )
+    ghad = normalize_osv_records(
+        "github-advisory-database",
+        [_record("GHSA-ONE", aliases=["CVE-SAME"], package="same")],
+    )
+    discrepancy = decompose_cross_source_discrepancies((*osv, *ghad))[0]
+    assert DiscrepancyCategory.RECORD_GRANULARITY in discrepancy.categories
+    assert DiscrepancyCategory.WITHDRAWN_STATE not in discrepancy.categories
+    assert DiscrepancyCategory.VERSIONS_ONLY not in discrepancy.categories
 
 
 def test_invalid_osv_event_is_rejected() -> None:
