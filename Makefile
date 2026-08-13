@@ -1,4 +1,4 @@
-.PHONY: reproduce validate verify-evidence plan-discovery execute-static-discovery diagnose-discovery materialize-discovery reverse-composite materialize-final-discovery candidate-labels nominal-pool retrieve-repositories plan-git-acquisition execute-git-acquisition git-acquisition-evidence git-acquisition-evidence-bridge population-measurement advisory-evidence feasibility-frontier legacy-aggregate
+.PHONY: reproduce validate verify-evidence plan-discovery execute-static-discovery diagnose-discovery materialize-discovery plan-initial-repositories execute-initial-repositories reverse-composite materialize-final-discovery candidate-labels nominal-pool retrieve-repositories plan-git-acquisition execute-git-acquisition git-acquisition-evidence git-acquisition-evidence-bridge population-measurement advisory-evidence feasibility-frontier legacy-aggregate
 
 reproduce:
 	$(MAKE) validate
@@ -25,6 +25,16 @@ diagnose-discovery:
 materialize-discovery:
 	test -n "$${RUN_ID}"
 	uv run python scripts/20_revision_discovery_outputs.py --run-id "$${RUN_ID}" --static-intermediate --output "$${STATIC_DISCOVERY_OUTPUT:-data/processed/revision_v1/static-discovery}"
+
+plan-initial-repositories:
+	test -n "$${STATIC_RUN_ID}"
+	test -n "$${RUN_ID}"
+	uv run python scripts/32_revision_initial_repositories.py --static-run-id "$${STATIC_RUN_ID}" --ready-source-snapshot "$${READY_SOURCE_SNAPSHOT:-data/evidence/revision_v1/repositories/repository_snapshot.parquet}" --run-id "$${RUN_ID}" --cache "$${DISCOVERY_CACHE:-data/cache/github/revision-v1-discovery}" --output "$${INITIAL_REPOSITORY_OUTPUT:-data/processed/revision_v1/initial-repositories}"
+
+execute-initial-repositories:
+	test -n "$${STATIC_RUN_ID}"
+	test -n "$${RUN_ID}"
+	uv run python scripts/32_revision_initial_repositories.py --static-run-id "$${STATIC_RUN_ID}" --ready-source-snapshot "$${READY_SOURCE_SNAPSHOT:-data/evidence/revision_v1/repositories/repository_snapshot.parquet}" --run-id "$${RUN_ID}" --cache "$${DISCOVERY_CACHE:-data/cache/github/revision-v1-discovery}" --work-root "$${INITIAL_REPOSITORY_WORK_ROOT:-data/cache/github/revision-v1-initial-repositories}" --git-cache "$${GIT_CACHE_ROOT:-data/cache/git/revision-v1}" --output "$${INITIAL_REPOSITORY_OUTPUT:-data/processed/revision_v1/initial-repositories}" --execute
 
 reverse-composite:
 	test -n "$${RUN_ID}"

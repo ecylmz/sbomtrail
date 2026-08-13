@@ -72,6 +72,34 @@ evidence under `data/processed/revision_v1/static-discovery/`. Static search is
 an intermediate: it does not authorize a candidate union, saturation claim, or
 final frontier input.
 
+Before reverse discovery, plan and then materialize the complete initial
+repository universe. The materializer unions the authenticated ready-source
+identities with static-search identities, preserves frozen ready-source branch
+and tip pins, resolves the remaining identities, and creates full linked Git
+worktrees. Sparse checkouts are rejected because they can omit relevant root,
+nested, deleted, or moved historical paths. The execute step refuses to start
+or continue below the frozen 1.5 GB free-space floor and publishes nothing
+until every required batch is complete.
+
+```bash
+STATIC_RUN_ID=revision-v1-search-v4 \
+RUN_ID=revision-v1-initial-v1 \
+make plan-initial-repositories
+
+export GITHUB_TOKEN=YOUR_TOKEN
+STATIC_RUN_ID=revision-v1-search-v4 \
+RUN_ID=revision-v1-initial-v1 \
+make execute-initial-repositories
+```
+
+The plan is network-free. Execute uses the frozen ready-source tip for an
+eligible ready repository rather than silently replacing it with a live head;
+new static-only identities require authenticated canonicalization and pinned
+acquisition. `READY_SOURCE_SNAPSHOT` can override the public snapshot path,
+and the cache/output roots can be overridden with the corresponding Make
+variables. The resulting `initial-repositories.json` is the exact input for
+the reverse fixed-point step below.
+
 Resolve every pinned external reusable-workflow and composite-action coordinate,
 acquire and verify newly recalled callers, and repeat until the reverse fixed
 point is reached:
