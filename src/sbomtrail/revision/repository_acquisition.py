@@ -939,6 +939,9 @@ def acquire_repository(
     key, repository, pinned_ref, identity, manifest_path, checkpoint_path = _paths(
         cache_root, run_id, request
     )
+    # `_paths` canonicalizes a possibly relative CLI cache root. Keep every
+    # subsequent provenance path on that same absolute root.
+    cache_root = repository.parent.parent
     resumed = _load_resumed_result(
         cache_root,
         manifest_path,

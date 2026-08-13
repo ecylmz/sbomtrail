@@ -347,3 +347,25 @@ def test_shallow_cache_is_indeterminate_and_preserves_completed_check_state(
     assert result.failure_reason is AcquisitionFailure.SHALLOW_REPOSITORY
     assert result.checks["pinned_tip_resolves"] is True
     assert result.checks["is_shallow_repository_is_false"] is False
+
+
+def test_relative_cache_root_uses_one_canonical_provenance_root(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    remote, tip, blob, _ = _remote_fixture(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    result = acquire_repository(
+        _request(remote, tip, blob),
+        cache_root=Path("relative-cache"),
+        run_id="relative-root",
+        contract=load_local_git_contract(
+            Path(__file__).resolve().parents[1] / "configs/revision_v1/methodology.yaml"
+        ),
+        source_snapshot_sha256="d" * 64,
+        code_provenance=_provenance(),
+        now=_Clock(),
+    )
+    manifest = json.loads(result.manifest_path.read_text())
+    assert result.state is AcquisitionState.COMPLETE
+    assert manifest["repository_path"].startswith("repositories/")
+    assert not Path(manifest["repository_path"]).is_absolute()
