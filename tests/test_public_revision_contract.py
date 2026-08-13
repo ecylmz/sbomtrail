@@ -1,7 +1,10 @@
 from __future__ import annotations
 
 import hashlib
+import json
 from pathlib import Path
+
+import polars as pl
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -32,6 +35,31 @@ def test_public_package_contains_scientific_contract_and_no_cached_bodies() -> N
     assert {path.name for path in (ROOT / "configs/revision_v1").glob("*.yaml")} == required
     assert not list(ROOT.rglob("*.response.body"))
     assert not list(ROOT.rglob("authorization.json"))
+
+
+def test_fresh_repository_ledger_is_hash_bound_and_fail_closed() -> None:
+    root = ROOT / "data/evidence/revision_v1/repositories"
+    expected = {
+        "manifest.json": "8b949da09dca7b6e6afcbdd9b2f757670518159b28c2a1781659b465791564d7",
+        "repository_snapshot.parquet": (
+            "050dc567a3501ded02129444dbf75ae6d61c1cd25414a4c431fd3050ec76e33a"
+        ),
+        "repository_source_membership.parquet": (
+            "911d855725edc0c942beacb12060ddd4c57714c720e4d7ebc397f830591ba130"
+        ),
+    }
+    for name, digest in expected.items():
+        assert hashlib.sha256((root / name).read_bytes()).hexdigest() == digest
+    manifest = json.loads((root / "manifest.json").read_text())
+    assert manifest["state_counts"] == {
+        "ELIGIBLE": 318,
+        "EXCLUDED": 12,
+        "INDETERMINATE": 2,
+    }
+    frame = pl.read_parquet(root / "repository_snapshot.parquet")
+    eligible = frame.filter(pl.col("state") == "ELIGIBLE")
+    assert eligible["pinned_default_tip_sha"].str.len_chars().eq(40).all()
+    assert frame.filter(pl.col("state") == "INDETERMINATE").height == 2
 
 
 def test_documented_stage_modules_are_present() -> None:

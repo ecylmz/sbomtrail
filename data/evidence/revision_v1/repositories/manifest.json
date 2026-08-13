@@ -1,0 +1,16 @@
+{
+  "code_commit": "a2feede8e779a56b2133c190a3384be2643f9d64",
+  "contract_sha256": "d72a48b06a4babf1e10f30383a585b58703797fe4b7143e6504b15171f076c77",
+  "outputs": {
+    "repository_snapshot.parquet": "050dc567a3501ded02129444dbf75ae6d61c1cd25414a4c431fd3050ec76e33a",
+    "repository_source_membership.parquet": "911d855725edc0c942beacb12060ddd4c57714c720e4d7ebc397f830591ba130"
+  },
+  "repository_count": 332,
+  "schema_version": 1,
+  "source_membership_count": 339,
+  "state_counts": {
+    "ELIGIBLE": 318,
+    "EXCLUDED": 12,
+    "INDETERMINATE": 2
+  }
+}

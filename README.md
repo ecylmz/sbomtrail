@@ -103,6 +103,11 @@ positive; three frozen unknown cases are not treated as human truth. These
 records validate the old-proxy compatibility module, not the broadened revised
 construct.
 
+It also contains the fresh Nocera/Novikov repository snapshot ledger: 318
+eligible repositories with pinned default-tip SHAs, 12 explicit archived
+exclusions, and 2 unavailable `INDETERMINATE` rows. These are identity/source
+states, not generation-workflow or feasibility classifications.
+
 Raw GitHub API response bodies are not committed. They can contain source text
 and personal fields. The retrieval layer instead produces:
 
