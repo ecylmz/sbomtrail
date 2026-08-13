@@ -1,4 +1,4 @@
-"""Materialize credential-free diagnostics for a discovery cache."""
+"""Materialize credential-free diagnostics through the shared strict validator."""
 
 from __future__ import annotations
 
@@ -38,9 +38,7 @@ def parse_args() -> argparse.Namespace:
 def main() -> int:
     args = parse_args()
     config = load_discovery_config(args.config)
-    diagnostics = inspect_discovery_cache(
-        config=config, cache_root=args.cache, run_id=args.run_id
-    )
+    diagnostics = inspect_discovery_cache(config=config, cache_root=args.cache, run_id=args.run_id)
     code_commit = subprocess.run(
         ["git", "rev-parse", "HEAD"],
         check=True,

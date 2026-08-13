@@ -111,6 +111,19 @@ def load_discovery_config(path: Path) -> DiscoveryConfig:
     )
     if len(retry_schedule) != maximum_retries:
         raise DiscoveryConfigError("retry schedule length must equal maximum_retries")
+    reverse = _mapping(root.get("iterative_reverse_call_search"), "iterative_reverse_call_search")
+    expected_reverse = {
+        "enabled": True,
+        "coordinate_rule": "literal_uses_owner_repository_path_at_prefix",
+        "termination": "no_new_verified_qualifying_coordinates",
+        "partition_algorithm": "same_as_leaf_queries",
+        "unresolved_iteration_rule": "discovery_incomplete",
+        "dynamic_cache_root_template": "dynamic-cache/{iteration:04d}",
+        "cache_root_binding": "explicit_evidence_root_relative_manifest_field",
+        "caller_acquisition": "canonicalize_pin_and_verify_exact_git_snapshot",
+    }
+    if reverse != expected_reverse:
+        raise DiscoveryConfigError("iterative reverse-call contract differs from the freeze")
 
     raw_queries = root.get("queries")
     if not isinstance(raw_queries, list) or not raw_queries:
@@ -137,12 +150,28 @@ def load_discovery_config(path: Path) -> DiscoveryConfig:
     endpoint = _text(root.get("endpoint"), "endpoint")
     if endpoint != "/search/code":
         raise DiscoveryConfigError("endpoint must remain the frozen GitHub code-search path")
+    per_page = _integer(root.get("per_page"), "per_page", minimum=1)
+    if (
+        _integer(
+            root.get("scientific_terminal_leaf_maximum"),
+            "scientific_terminal_leaf_maximum",
+            minimum=1,
+        )
+        != per_page
+    ):
+        raise DiscoveryConfigError("scientific terminal leaf maximum must equal per_page")
+    if root.get("receipt_schema_version") != 4 or root.get("request_roles") != [
+        "START_PROBE",
+        "START_LEAF",
+        "END_LEAF",
+    ]:
+        raise DiscoveryConfigError("schema-v4 request-role contract is not frozen")
     return DiscoveryConfig(
         schema_version=schema_version,
         manifest_version=_text(root.get("manifest_version"), "manifest_version"),
         endpoint=endpoint,
         github_api_version=_text(root.get("github_api_version"), "github_api_version"),
-        per_page=_integer(root.get("per_page"), "per_page", minimum=1),
+        per_page=per_page,
         result_cap=_integer(
             root.get("maximum_addressable_results_per_query"),
             "maximum_addressable_results_per_query",
@@ -207,7 +236,7 @@ class PartitionObservation:
 
 class PartitionAction(StrEnum):
     RETRY = "RETRY"
-    RETRIEVE_ALL_PAGES = "RETRIEVE_ALL_PAGES"
+    RETRIEVE_SINGLE_PAGE = "RETRIEVE_SINGLE_PAGE"
     BISECT = "BISECT"
     DISCOVERY_INCOMPLETE = "DISCOVERY_INCOMPLETE"
 
@@ -225,7 +254,12 @@ def partition_action(
     result_cap: int,
     maximum_retries: int,
 ) -> PartitionDecision:
-    """Apply the frozen inclusive-bisection and retry rules."""
+    """Apply inclusive bisection at the scientific one-response leaf cap.
+
+    ``result_cap`` is retained as the public argument name for compatibility,
+    but schema-v4 callers pass ``per_page`` (100), not GitHub's 1,000-result
+    addressability diagnostic.
+    """
 
     if result_cap < 1 or maximum_retries < 0:
         raise ValueError("invalid cap or retry maximum")
@@ -237,7 +271,7 @@ def partition_action(
             reason="incomplete_results_after_retry_schedule",
         )
     if observation.total_count <= result_cap:
-        return PartitionDecision(PartitionAction.RETRIEVE_ALL_PAGES)
+        return PartitionDecision(PartitionAction.RETRIEVE_SINGLE_PAGE)
     if observation.partition.width == 1:
         return PartitionDecision(
             PartitionAction.DISCOVERY_INCOMPLETE,
@@ -277,7 +311,7 @@ class PaginationReceipt:
 
     @property
     def expected_pages(self) -> tuple[int, ...]:
-        page_count = math.ceil(self.total_count / self.per_page)
+        page_count = max(1, math.ceil(self.total_count / self.per_page))
         return tuple(range(1, page_count + 1))
 
     @property

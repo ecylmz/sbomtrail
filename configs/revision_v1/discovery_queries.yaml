@@ -1,9 +1,12 @@
 schema_version: 1
-manifest_version: discovery-queries-2026-08-13-v1
+manifest_version: discovery-queries-2026-08-13-v4
 endpoint: /search/code
 github_api_version: "2026-03-10"
 per_page: 100
 maximum_addressable_results_per_query: 1000
+scientific_terminal_leaf_maximum: 100
+receipt_schema_version: 4
+request_roles: [START_PROBE, START_LEAF, END_LEAF]
 indexed_branch_scope: default_branch_only
 global_unique_repository_limit: none
 query_order_invariance_scope: frozen_response_set_only
@@ -20,16 +23,18 @@ live_snapshot_stability:
   repeat_all_partition_boundaries_at_run_end: true
   compare_total_count_and_blob_keys: true
   changed_partition_rule: SOURCE_DRIFT_INCOMPLETE
+  finish_complete_start_tree_before_end_replay: true
 
 partition_algorithm:
   initial_file_size_range_bytes: [0, 393215]
   qualifier_template: "size:{minimum}..{maximum}"
   rule: >-
-    Execute the unpartitioned base query for diagnostics. If total_count is at
-    most 1000 and incomplete_results is false, retrieve every page. Otherwise
-    recursively bisect the inclusive file-size interval at its integer midpoint
-    and retrieve every child partition. Stop only when each partition is
-    complete and at most 1000, or when a one-byte bucket remains over the cap.
+    Execute a count-only unpartitioned START_PROBE. Recursively bisect the
+    inclusive file-size interval at its integer midpoint whenever a probe
+    reports more than 100 results. Each terminal START_LEAF retrieves page 1
+    only and requires len(items), unique blob keys, and total_count to agree at
+    no more than 100. Freeze the full leaf inventory before any one-page
+    END_LEAF replay. A one-byte bucket above 100 is incomplete.
   one_byte_bucket_over_cap: discovery_incomplete
   incomplete_results_true: retry_then_discovery_incomplete
   maximum_retries: 5
@@ -45,6 +50,9 @@ iterative_reverse_call_search:
   termination: no_new_verified_qualifying_coordinates
   partition_algorithm: same_as_leaf_queries
   unresolved_iteration_rule: discovery_incomplete
+  dynamic_cache_root_template: dynamic-cache/{iteration:04d}
+  cache_root_binding: explicit_evidence_root_relative_manifest_field
+  caller_acquisition: canonicalize_pin_and_verify_exact_git_snapshot
 
 queries:
   - {id: wf_anchore_action, channel: workflow_direct_action, query: '"anchore/sbom-action@" path:.github/workflows'}

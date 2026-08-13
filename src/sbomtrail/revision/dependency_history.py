@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import fnmatch
 import re
+from collections import OrderedDict
 from dataclasses import dataclass
 from datetime import date, datetime
 from enum import StrEnum
@@ -14,6 +15,7 @@ import yaml
 from sbomtrail.revision.local_git import (
     CommitState,
     FirstParentHistory,
+    GitBlobBatchReader,
     GitCommandError,
     changed_paths_by_commit,
     path_changes_by_commit,
@@ -21,6 +23,8 @@ from sbomtrail.revision.local_git import (
     read_blob,
 )
 from sbomtrail.revision.temporal import EvidenceClassification, shift_utc_calendar_months
+
+_STRICT_DECISION_CACHE_MAX_ENTRIES = 4096
 
 
 class DependencyEvidenceMode(StrEnum):
@@ -167,11 +171,27 @@ def _qualifying_family(
     state: CommitState,
     path: str,
     spec: EcosystemPathSpec,
+    *,
+    blob_reader: GitBlobBatchReader | None = None,
+    strict_decisions: OrderedDict[str, bool] | None = None,
 ) -> str | None:
     family = spec.dependency_family(path)
     if family != "strict_pinned_requirements":
         return family
-    return family if strict_requirements_are_resolved(read_blob(history, state.sha, path)) else None
+    if blob_reader is None:
+        content = read_blob(history, state.sha, path)
+        return family if strict_requirements_are_resolved(content) else None
+    blob = blob_reader.read_object(state.sha, path)
+    if strict_decisions is not None and blob.object_id in strict_decisions:
+        resolved = strict_decisions.pop(blob.object_id)
+        strict_decisions[blob.object_id] = resolved
+    else:
+        resolved = strict_requirements_are_resolved(blob.content)
+        if strict_decisions is not None:
+            strict_decisions[blob.object_id] = resolved
+            while len(strict_decisions) > _STRICT_DECISION_CACHE_MAX_ENTRIES:
+                strict_decisions.popitem(last=False)
+    return family if resolved else None
 
 
 @dataclass(frozen=True)
@@ -225,9 +245,11 @@ def _directory(path: str) -> str:
     return "" if parent == "." else parent
 
 
-def scan_project_history(
+def _scan_project_history(
     history: FirstParentHistory,
     spec: EcosystemPathSpec,
+    *,
+    blob_reader: GitBlobBatchReader,
 ) -> ProjectHistory:
     """Inspect candidate paths in every state, including paths later deleted."""
     tree_states: list[ProjectTreeState] = []
@@ -240,6 +262,8 @@ def scan_project_history(
     except GitCommandError as error:
         return ProjectHistory(history, spec, (), False, (str(error),))
     present: set[str] = set()
+    dependency_families: dict[str, str | None] = {}
+    strict_decisions: OrderedDict[str, bool] = OrderedDict()
     for state in history.states:
         state_changes = changes.get(state.sha, ())
         for change in state_changes:
@@ -247,24 +271,24 @@ def scan_project_history(
                 source, destination = change.paths
                 if change.status.startswith("R"):
                     present.discard(source)
+                    dependency_families.pop(source, None)
                 present.add(destination)
+                dependency_families.pop(destination, None)
             else:
                 path = change.paths[0]
                 if change.status.startswith("D"):
                     present.discard(path)
+                    dependency_families.pop(path, None)
                 else:
                     present.add(path)
+                    dependency_families.pop(path, None)
         material_state = bool(state_changes) or state.ordinal in {0, len(history.states) - 1}
         if not material_state:
             continue
         filtered_present = {path for path in present if not spec.is_excluded(path)}
         manifests = tuple(sorted(path for path in filtered_present if spec.is_manifest(path)))
         dependencies = tuple(
-            sorted(
-                path
-                for path in filtered_present
-                if spec.dependency_family(path) is not None
-            )
+            sorted(path for path in filtered_present if spec.dependency_family(path) is not None)
         )
         manifests_by_directory: dict[str, tuple[str, ...]] = {}
         for manifest in manifests:
@@ -275,11 +299,20 @@ def scan_project_history(
             )
         occurrences: list[DependencyOccurrence] = []
         for path in dependencies:
-            try:
-                family = _qualifying_family(history, state, path, spec)
-            except GitCommandError as error:
-                errors.append(f"{state.sha}:{path}:{error}")
-                continue
+            if path not in dependency_families:
+                try:
+                    dependency_families[path] = _qualifying_family(
+                        history,
+                        state,
+                        path,
+                        spec,
+                        blob_reader=blob_reader,
+                        strict_decisions=strict_decisions,
+                    )
+                except GitCommandError as error:
+                    errors.append(f"{state.sha}:{path}:{error}")
+                    continue
+            family = dependency_families.get(path)
             if family is None:
                 continue
             directory = _directory(path)
@@ -319,6 +352,24 @@ def scan_project_history(
     )
 
 
+def scan_project_history(
+    history: FirstParentHistory,
+    spec: EcosystemPathSpec,
+    *,
+    blob_reader: GitBlobBatchReader | None = None,
+) -> ProjectHistory:
+    """Inspect candidate paths in every state, including paths later deleted.
+
+    A population scan passes one reader for the repository.  Direct callers
+    retain the original API and receive an equivalent temporary reader.
+    """
+
+    if blob_reader is not None:
+        return _scan_project_history(history, spec, blob_reader=blob_reader)
+    with GitBlobBatchReader(history.repository) as reader:
+        return _scan_project_history(history, spec, blob_reader=reader)
+
+
 def scan_project_history_dag_compatibility(
     history: FirstParentHistory,
     spec: EcosystemPathSpec,
@@ -344,14 +395,7 @@ def scan_project_history_dag_compatibility(
     except GitCommandError as error:
         return ProjectHistory(history, spec, (), False, (str(error),))
     known_paths = tuple(
-        sorted(
-            {
-                path
-                for paths in changes.values()
-                for path in paths
-                if not spec.is_excluded(path)
-            }
-        )
+        sorted({path for paths in changes.values() for path in paths if not spec.is_excluded(path)})
     )
     states_by_sha = {state.sha: state for state in history.states}
     tree_states: list[ProjectTreeState] = []

@@ -3,10 +3,11 @@
 This repository is the public, venue-neutral artifact for an outcome-blind
 feasibility and measurement audit of longitudinal operational-SBOM studies. It
 now exposes the measurement contract and the code that plans/retrieves
-candidates, verifies search completeness, parses executable workflow evidence,
-reconstructs complete Git histories, normalizes advisory records, and validates
-repository-level ledgers. The earlier aggregate CSV-to-figure workflow remains
-under `legacy-aggregate`; it is historical evidence, not the revised pipeline.
+candidates, verifies search completeness, resolves reverse reusable-workflow and
+composite callers, authenticates candidate labels, reconstructs complete Git
+histories, normalizes advisory records, and validates repository-level ledgers.
+The earlier aggregate CSV-to-figure workflow remains under `legacy-aggregate`;
+it is historical evidence, not the revised pipeline.
 
 No treatment assignment, remediation outcome, matched cohort, or causal effect
 is computed here. A generation-workflow signal is executable CI evidence, not
@@ -29,12 +30,11 @@ regenerates the historical aggregate tables/figures. The dry plan reports the
 config hash, query count, result cap, and initial partitions without making a
 request.
 
-To execute live, append-only GitHub code-search retrieval explicitly:
+To execute live, append-only static GitHub code-search retrieval explicitly:
 
 ```bash
 export GITHUB_TOKEN=YOUR_TOKEN
-uv run python scripts/19_revision_candidate_discovery.py \
-  --run-id revision-v1-search-v3 --execute
+RUN_ID=revision-v1-search-v3 make execute-static-discovery
 ```
 
 Retrieval uses the frozen API version and query manifest. It recursively
@@ -60,15 +60,66 @@ it reports `DISCOVERY_INCOMPLETE` and explicitly withholds candidate-union and
 saturation outputs. Runtime timestamps remain in a separately labelled
 non-scientific diagnostic file.
 
-After every frozen query has a complete checkpoint, materialize normalized,
-stable-sorted Parquet evidence and a content-hash manifest with:
+After every frozen query has a complete checkpoint, materialize the authenticated
+static-search intermediate (not final candidate outputs) with:
 
 ```bash
 RUN_ID=revision-v1-search-v3 make materialize-discovery
 ```
 
-This command refuses partial checkpoint sets; it cannot emit a scientific
-candidate table when even one frozen query is absent or incomplete.
+This command refuses partial checkpoint sets and writes `STATIC_SEARCH_COMPLETE`
+evidence under `data/processed/revision_v1/static-discovery/`. Static search is
+an intermediate: it does not authorize a candidate union, saturation claim, or
+final frontier input.
+
+Resolve every pinned external reusable-workflow and composite-action coordinate,
+acquire and verify newly recalled callers, and repeat until the reverse fixed
+point is reached:
+
+```bash
+export GITHUB_TOKEN=YOUR_TOKEN
+RUN_ID=revision-v1-search-v3 \
+INITIAL_REPOSITORIES=/path/to/initial-repositories.json \
+READY_SOURCE_SNAPSHOT=data/evidence/revision_v1/repositories/repository_snapshot.parquet \
+make reverse-composite
+```
+
+`INITIAL_REPOSITORIES` is the authenticated, deterministically sorted pinned
+repository inventory for the run. The composite command remains fail-closed on
+an unresolved partition, reference, acquisition, or verification step and writes
+its receipt-complete bundle under
+`data/processed/revision_v1/reverse-composite/`.
+
+Only after that bundle validates, materialize final discovery outputs:
+
+```bash
+RUN_ID=revision-v1-search-v3 \
+COMPOSITE_MANIFEST=data/processed/revision_v1/reverse-composite/composite.json \
+COMPOSITE_EVIDENCE_ROOT=data/processed/revision_v1/reverse-composite \
+make materialize-final-discovery
+```
+
+The final package contains the authenticated candidate-identity ledger. Expand
+its requested, normalized, known-alias, and canonical labels, then construct the
+outcome-free nominal source-label pool:
+
+```bash
+CANDIDATE_IDENTITY_LEDGER=data/processed/revision_v1/discovery/candidate_identities.parquet \
+TERMINAL_DISCOVERY_COMPOSITE=data/processed/revision_v1/reverse-composite/composite.json \
+FINAL_CANDIDATE_OUTPUT_MANIFEST=data/processed/revision_v1/discovery/manifest.json \
+make candidate-labels
+
+RUN_ID=revision-v1-nominal-pool-v1 \
+CANDIDATE_LABEL_LEDGER=data/processed/revision_v1/candidate-labels/candidate_labels.parquet \
+CANDIDATE_LABEL_MANIFEST=data/processed/revision_v1/candidate-labels/manifest.json \
+TERMINAL_DISCOVERY_COMPOSITE=data/processed/revision_v1/reverse-composite/composite.json \
+FINAL_CANDIDATE_OUTPUT_MANIFEST=data/processed/revision_v1/discovery/manifest.json \
+make nominal-pool
+```
+
+The nominal pool is a raw, candidate-excluded abundance screen. It is not an
+untreated control group, and it does not establish overlap, common support, or
+historical comparability.
 
 Given the versioned ready-source identity map, canonicalize repositories and
 pin their default-branch tips with:
@@ -196,27 +247,37 @@ population, discovery, and released advisory artifacts against their manifests
 before reading them. It evaluates all 5,832 frozen specifications per ecosystem
 without treatment assignments, remediation events, or outcome data.
 
-An exact nominal-pool pair table may be supplied only together with its
-authenticated manifest:
+An exact nominal-pool run may be supplied to the frontier only with its
+authenticated pair, source-evidence, exclusion, candidate-label, and composite
+manifests. Set the corresponding `NOMINAL_POOL_*` variables; the target rejects
+a partial set.
 
 ```bash
 NOMINAL_POOL=/path/to/nominal_pool_pairs.parquet \
 NOMINAL_POOL_MANIFEST=/path/to/nominal_pool_manifest.json \
+NOMINAL_POOL_SOURCE_EVIDENCE=/path/to/source_evidence.parquet \
+NOMINAL_POOL_EXCLUSIONS=/path/to/candidate_exclusions.parquet \
+NOMINAL_CANDIDATE_LABELS=/path/to/candidate_labels.parquet \
+NOMINAL_CANDIDATE_MANIFEST=/path/to/candidate_labels_manifest.json \
+NOMINAL_TERMINAL_DISCOVERY_COMPOSITE=/path/to/composite.json \
+NOMINAL_FINAL_CANDIDATE_OUTPUT_MANIFEST=/path/to/discovery/manifest.json \
 make feasibility-frontier # with the required variables above
 ```
 
-When those two optional inputs are absent, every pool screen remains
-`INDETERMINATE_MEASUREMENT`. Even when present, the pool is only an exact raw
-repository-ecosystem headcount with candidate identities excluded; it is not a
-verified untreated comparison group and does not establish overlap, common
-support, or historical comparability.
+When these inputs are absent, every pool screen remains
+`INDETERMINATE_MEASUREMENT`. The frontier still requires a terminal discovery
+diagnostic with `COMPLETE`/candidate-output authorization; the static diagnostic
+is not sufficient.
 
 ## Measurement chain
 
 ```mermaid
 flowchart LR
-  S[Versioned public sources] --> D[Candidate discovery]
-  D --> C[Canonical repository snapshot]
+  S[Versioned public sources] --> D[Static search]
+  D --> X[Reverse fixed point]
+  X --> C[Candidate identities and labels]
+  C --> P[Nominal source-label pool]
+  P --> F[Feasibility frontier]
   C --> W[Executable workflow evidence]
   W --> T[First qualifying default-branch state]
   T --> H[Historical dependency evidence]
@@ -285,12 +346,22 @@ excerpts. See `configs/revision_v1/evidence_ledger.yaml` for the field contract,
 `docs/DATA_POLICY.md` for field-level publication rules, and
 `docs/PROVENANCE.md` for the stage-to-code/output map.
 
+The bounded ARD-047 trust model protects against scientific under-detection,
+accidental corruption, stale or mixed inputs, incomplete retrieval, and
+irreproducible transformations through version-controlled code, immutable
+receipts, hashes, deterministic replay, and explicit completeness states. It
+does not claim Byzantine resistance against an actor who rewrites an entire
+self-consistent artifact package and all of its hashes.
+
 ## Known restrictions
 
 - GitHub code search is an indexed, platform-limited universe, not a census of
   every public repository or custom generator.
 - Live search is not a coherent global snapshot; start/end drift is therefore
   measured and can make a run incomplete.
+- Static search is intentionally an authenticated intermediate. Final candidate,
+  nominal-pool, and frontier claims require the receipt-complete reverse fixed
+  point and terminal authorization.
 - The 89.3-million-identity Wild-SBOM GitHub-origin frame is too large for
   repository-by-repository API verification. It is an offline recall/overlap
   frame, not automatically verified workflow evidence. The primary verification

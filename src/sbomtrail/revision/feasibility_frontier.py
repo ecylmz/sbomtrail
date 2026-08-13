@@ -26,7 +26,24 @@ import pyarrow as pa  # type: ignore[import-untyped]
 import pyarrow.parquet as pq  # type: ignore[import-untyped]
 import yaml
 
+from sbomtrail.identity import normalize_github_repository
 from sbomtrail.io import atomic_write_text, sha256_file
+from sbomtrail.revision.nominal_pool import (
+    CANDIDATE_ID_RULE,
+    CANDIDATE_SCOPE,
+    CANDIDATE_UNIT,
+    EXCLUSION_SCHEMA,
+    FRONTIER_UNIT,
+    NOMINAL_POOL_SOURCE_CLOSURE_PATHS,
+    PAIR_SCHEMA,
+    SOURCE_EVIDENCE_SCHEMA,
+    SOURCE_ID,
+    SOURCE_UNIT,
+    ecosystems_from_external_references,
+    load_authenticated_candidate_labels,
+    normalize_source_references,
+)
+from sbomtrail.revision.repository_acquisition import code_provenance_from_payload
 
 ECOSYSTEMS: Final = ("npm", "Maven", "PyPI")
 DIMENSIONS: Final = (
@@ -58,7 +75,6 @@ ADVISORY_REQUIRED: Final = frozenset(
         "normalized_events_json",
     }
 )
-POOL_REQUIRED: Final = frozenset({"canonical_repository", "ecosystem"})
 STATES: Final = frozenset({"POSITIVE", "NEGATIVE", "INDETERMINATE", "NOT_APPLICABLE"})
 SOURCE_RULES: Final = {
     "osv_only": ("osv-bulk",),
@@ -66,6 +82,7 @@ SOURCE_RULES: Final = {
     "dual_source": ("osv-bulk", "github-advisory-database"),
 }
 _SHA1: Final = re.compile(r"[0-9a-f]{40}\Z")
+_SHA256: Final = re.compile(r"[0-9a-f]{64}\Z")
 _SAFE_RUN_ID: Final = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}\Z")
 
 
@@ -228,6 +245,12 @@ def build_feasibility_frontier(
     code_commit: str,
     nominal_pool: Path | None = None,
     nominal_pool_manifest: Path | None = None,
+    nominal_pool_source_evidence: Path | None = None,
+    nominal_pool_exclusions: Path | None = None,
+    nominal_candidate_labels: Path | None = None,
+    nominal_candidate_manifest: Path | None = None,
+    nominal_terminal_discovery_composite: Path | None = None,
+    nominal_final_candidate_output_manifest: Path | None = None,
 ) -> FrontierOutputs:
     """Enumerate and write all frozen outcome-free frontier specifications."""
     if not _SAFE_RUN_ID.fullmatch(run_id):
@@ -236,14 +259,10 @@ def build_feasibility_frontier(
         raise FrontierError("code_commit must be a full lowercase Git SHA-1")
     contract = load_frontier_contract(frontier_config)
     source_hashes = {
-        "population_ledger": _verify_manifest_output(
-            population_manifest, population_ledger
-        ),
+        "population_ledger": _verify_manifest_output(population_manifest, population_ledger),
         "advisory_entries": _verify_manifest_output(advisory_manifest, advisory_entries),
         "advisory_summary": _verify_manifest_output(advisory_manifest, advisory_summary),
-        "discovery_diagnostic": _verify_manifest_output(
-            discovery_manifest, discovery_diagnostic
-        ),
+        "discovery_diagnostic": _verify_manifest_output(discovery_manifest, discovery_diagnostic),
     }
     discovery_status = _load_discovery_status(discovery_diagnostic)
     pair_rows = _load_population_rows(population_ledger, contract)
@@ -253,7 +272,12 @@ def build_feasibility_frontier(
     pool_metrics, pool_provenance = _load_nominal_pool_metrics(
         nominal_pool=nominal_pool,
         nominal_pool_manifest=nominal_pool_manifest,
-        candidate_repositories={str(row["canonical_repository"]) for row in pair_rows},
+        nominal_pool_source_evidence=nominal_pool_source_evidence,
+        nominal_pool_exclusions=nominal_pool_exclusions,
+        nominal_candidate_labels=nominal_candidate_labels,
+        nominal_candidate_manifest=nominal_candidate_manifest,
+        nominal_terminal_discovery_composite=nominal_terminal_discovery_composite,
+        nominal_final_candidate_output_manifest=nominal_final_candidate_output_manifest,
     )
     source_hashes.update(pool_provenance)
     metrics = _build_metrics(
@@ -272,9 +296,7 @@ def build_feasibility_frontier(
         "feasibility_frontier_points.parquet": pa.Table.from_pylist(
             point_rows, schema=FRONTIER_SCHEMA
         ),
-        "feasibility_stage_metrics.parquet": pa.Table.from_pylist(
-            stage_rows, schema=STAGE_SCHEMA
-        ),
+        "feasibility_stage_metrics.parquet": pa.Table.from_pylist(stage_rows, schema=STAGE_SCHEMA),
         "feasibility_state_counts.parquet": pa.Table.from_pylist(
             state_rows, schema=STATE_COUNT_SCHEMA
         ),
@@ -321,9 +343,9 @@ def build_feasibility_frontier(
         "outputs_sha256": dict(sorted(output_hashes.items())),
     }
     manifest_path = output_directory / "feasibility_frontier_manifest.json"
-    manifest_text = json.dumps(
-        manifest_payload, ensure_ascii=False, indent=2, sort_keys=True
-    ) + "\n"
+    manifest_text = (
+        json.dumps(manifest_payload, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
+    )
     atomic_write_text(manifest_path, manifest_text)
     output_hashes[manifest_path.name] = hashlib.sha256(manifest_text.encode()).hexdigest()
     return FrontierOutputs(
@@ -376,9 +398,7 @@ def load_frontier_contract(path: Path) -> FrontierContract:
     return FrontierContract(version, dimensions, historical, disclaimer.strip())
 
 
-def _load_population_rows(
-    path: Path, contract: FrontierContract
-) -> list[dict[str, object]]:
+def _load_population_rows(path: Path, contract: FrontierContract) -> list[dict[str, object]]:
     schema = pq.read_schema(path)
     missing = sorted(PAIR_REQUIRED - set(schema.names))
     if missing:
@@ -487,9 +507,7 @@ def _load_advisory_metrics(
         summarized[source] += normalized
     observed: Counter[str] = Counter(
         {
-            source: sum(
-                value for (item, _ecosystem), value in counts.items() if item == source
-            )
+            source: sum(value for (item, _ecosystem), value in counts.items() if item == source)
             for source in summarized
         }
     )
@@ -528,9 +546,24 @@ def _load_nominal_pool_metrics(
     *,
     nominal_pool: Path | None,
     nominal_pool_manifest: Path | None,
-    candidate_repositories: set[str],
+    nominal_pool_source_evidence: Path | None,
+    nominal_pool_exclusions: Path | None,
+    nominal_candidate_labels: Path | None,
+    nominal_candidate_manifest: Path | None,
+    nominal_terminal_discovery_composite: Path | None,
+    nominal_final_candidate_output_manifest: Path | None,
 ) -> tuple[Mapping[str, Metric], Mapping[str, str]]:
-    if nominal_pool is None and nominal_pool_manifest is None:
+    supplied = (
+        nominal_pool,
+        nominal_pool_manifest,
+        nominal_pool_source_evidence,
+        nominal_pool_exclusions,
+        nominal_candidate_labels,
+        nominal_candidate_manifest,
+        nominal_terminal_discovery_composite,
+        nominal_final_candidate_output_manifest,
+    )
+    if all(path is None for path in supplied):
         return (
             {
                 ecosystem: Metric(
@@ -538,59 +571,500 @@ def _load_nominal_pool_metrics(
                     None,
                     None,
                     None,
-                    "unique_repository_ecosystem_pair_count",
-                    "EXACT_NOMINAL_POOL_PAIR_TABLE_NOT_AVAILABLE",
+                    FRONTIER_UNIT,
+                    "AUTHENTICATED_SOURCE_LABEL_INPUTS_NOT_AVAILABLE",
                     "UNAVAILABLE",
                 )
                 for ecosystem in ECOSYSTEMS
             },
             {"nominal_pool": "UNAVAILABLE"},
         )
-    if nominal_pool is None or nominal_pool_manifest is None:
-        raise FrontierError("nominal pool table and manifest must be supplied together")
-    source_hash = _verify_manifest_output(nominal_pool_manifest, nominal_pool)
+    if any(path is None for path in supplied):
+        raise FrontierError(
+            "nominal source-label pair, evidence, exclusion, pool manifest, candidate-label "
+            "ledger, and candidate-label manifest inputs must be supplied together"
+        )
+    pool = cast(Path, nominal_pool)
+    manifest_path = cast(Path, nominal_pool_manifest)
+    evidence_path = cast(Path, nominal_pool_source_evidence)
+    exclusions_path = cast(Path, nominal_pool_exclusions)
+    candidate_labels_path = cast(Path, nominal_candidate_labels)
+    candidate_manifest_path = cast(Path, nominal_candidate_manifest)
+    composite_path = cast(Path, nominal_terminal_discovery_composite)
+    final_candidate_manifest_path = cast(Path, nominal_final_candidate_output_manifest)
+    if not manifest_path.is_file():
+        raise FrontierError("nominal source-label manifest is missing")
     pool_manifest = _mapping(
-        json.loads(nominal_pool_manifest.read_text(encoding="utf-8")),
+        json.loads(manifest_path.read_text(encoding="utf-8")),
         "nominal pool manifest",
     )
     required_contract = {
-        "source_id": "github-100k-sboms",
-        "status": "COMPLETE",
-        "unit": "unique_canonical_repository_ecosystem_pair",
+        "schema_version": 2,
+        "source_id": SOURCE_ID,
+        "source_unit": SOURCE_UNIT,
+        "unit": FRONTIER_UNIT,
+        "outcome_data_used": False,
     }
     mismatched_contract = sorted(
         key for key, value in required_contract.items() if pool_manifest.get(key) != value
     )
     if mismatched_contract:
         raise FrontierError(
-            "nominal pool manifest does not authenticate the frozen source/unit/completeness "
-            f"contract: {mismatched_contract}"
+            "nominal source-label manifest violates the frozen source/unit contract: "
+            f"{mismatched_contract}"
         )
-    schema = pq.read_schema(nominal_pool)
-    missing = sorted(POOL_REQUIRED - set(schema.names))
-    if missing:
-        raise FrontierError(f"nominal pool table lacks exact pair columns: {missing}")
-    pairs: set[tuple[str, str]] = set()
-    source_pairs: set[tuple[str, str]] = set()
-    for row in pq.read_table(nominal_pool, columns=sorted(POOL_REQUIRED)).to_pylist():
-        repository = _repository(row.get("canonical_repository"))
-        ecosystem = _ecosystem(row.get("ecosystem"))
-        source_pairs.add((repository, ecosystem))
-        if repository not in candidate_repositories:
-            pairs.add((repository, ecosystem))
-    metrics = {
-        ecosystem: Metric(
-            MetricStatus.AVAILABLE,
-            sum(item_ecosystem == ecosystem for _, item_ecosystem in pairs),
-            sum(item_ecosystem == ecosystem for _, item_ecosystem in source_pairs),
-            float(sum(item_ecosystem == ecosystem for _, item_ecosystem in pairs)),
-            "unique_canonical_noncandidate_repository_ecosystem_pairs",
-            "COMPLETE_EXACT_PAIR_TABLE_WITH_CANDIDATE_IDENTITIES_EXCLUDED",
-            source_hash,
-        )
-        for ecosystem in ECOSYSTEMS
+    for key in (
+        "source_artifact_sha256",
+        "source_registry_sha256",
+        "methodology_sha256",
+        "dependency_lock_sha256",
+        "source_closure_bundle_sha256",
+    ):
+        _manifest_sha256(pool_manifest.get(key), key)
+    invocation = pool_manifest.get("invocation_commit")
+    if not isinstance(invocation, str) or _SHA1.fullmatch(invocation) is None:
+        raise FrontierError("nominal source-label invocation commit is invalid")
+    closure = code_provenance_from_payload(pool_manifest.get("source_closure"))
+    if (
+        closure.executing_commit != invocation
+        or closure.executing_repository_role != pool_manifest.get("executor_role")
+        or closure.executed_source_bundle_sha256
+        != pool_manifest.get("source_closure_bundle_sha256")
+    ):
+        raise FrontierError("nominal source closure does not reconcile")
+    closure_files = {item.path: item.sha256 for item in closure.executed_source_files}
+    if set(closure_files) != set(NOMINAL_POOL_SOURCE_CLOSURE_PATHS):
+        raise FrontierError("nominal source closure path inventory is not exact")
+    closure_bindings = {
+        "data_sources.yaml": "source_registry_sha256",
+        "configs/revision_v1/methodology.yaml": "methodology_sha256",
+        "uv.lock": "dependency_lock_sha256",
     }
-    return metrics, {"nominal_pool": source_hash}
+    if any(
+        closure_files[path] != pool_manifest.get(manifest_key)
+        for path, manifest_key in closure_bindings.items()
+    ):
+        raise FrontierError("nominal source/config/lock provenance does not reconcile")
+    candidate = _mapping(pool_manifest.get("candidate_ledger"), "candidate ledger provenance")
+    candidate_contract = {
+        "status": "COMPLETE",
+        "unit": CANDIDATE_UNIT,
+        "scope": CANDIDATE_SCOPE,
+        "id_rule": CANDIDATE_ID_RULE,
+        "expansion_ecosystems": sorted(ECOSYSTEMS),
+        "match_rule": "exact_normalized_label_equality",
+    }
+    if any(candidate.get(key) != value for key, value in candidate_contract.items()):
+        raise FrontierError("candidate-label ledger provenance is unavailable or incomplete")
+    candidate_rows, candidate_hashes = _load_authenticated_candidate_labels(
+        candidate_labels_path,
+        candidate_manifest_path,
+        composite_path,
+        final_candidate_manifest_path,
+        candidate,
+    )
+    if not isinstance(candidate.get("row_count"), int) or candidate["row_count"] < 0:
+        raise FrontierError("candidate-label ledger row count is invalid")
+
+    paths = {
+        pool.name: (pool, PAIR_SCHEMA),
+        evidence_path.name: (evidence_path, SOURCE_EVIDENCE_SCHEMA),
+        exclusions_path.name: (exclusions_path, EXCLUSION_SCHEMA),
+    }
+    if len(paths) != 3:
+        raise FrontierError("nominal source-label input basenames must be distinct")
+    output_hashes = _mapping(pool_manifest.get("outputs_sha256"), "nominal output hashes")
+    output_counts = _mapping(pool_manifest.get("output_row_counts"), "nominal row counts")
+    output_schemas = _mapping(pool_manifest.get("output_schemas"), "nominal schemas")
+    observed_hashes: dict[str, str] = {}
+    tables: dict[str, list[dict[str, Any]]] = {}
+    for name, (path, expected_schema) in paths.items():
+        if not path.is_file():
+            raise FrontierError(f"nominal source-label input is missing: {path}")
+        observed_hash = sha256_file(path)
+        if output_hashes.get(name) != observed_hash:
+            raise FrontierError(f"nominal source-label hash mismatch: {name}")
+        schema = pq.read_schema(path)
+        if not schema.equals(expected_schema, check_metadata=False):
+            raise FrontierError(f"nominal source-label Arrow schema mismatch: {name}")
+        if output_schemas.get(name) != _schema_payload(schema):
+            raise FrontierError(f"nominal source-label declared schema mismatch: {name}")
+        row_count = pq.read_metadata(path).num_rows
+        if output_counts.get(name) != row_count:
+            raise FrontierError(f"nominal source-label row count mismatch: {name}")
+        observed_hashes[name] = observed_hash
+        tables[name] = pq.read_table(path).to_pylist()
+    if (
+        set(output_hashes) != set(paths)
+        or set(output_counts) != set(paths)
+        or set(output_schemas) != set(paths)
+    ):
+        raise FrontierError("nominal source-label manifest output inventory is not exact")
+
+    unmatched = _validate_unmatched_pairs(tables[pool.name])
+    excluded = _validate_exclusions(tables[exclusions_path.name], candidate, candidate_rows)
+    evidence = _validate_source_evidence(tables[evidence_path.name])
+    _reconcile_nominal_evidence(pool_manifest, unmatched, excluded, evidence)
+    completeness = _mapping(pool_manifest.get("ecosystem_completeness"), "ecosystem completeness")
+    metrics: dict[str, Metric] = {}
+    for ecosystem in ECOSYSTEMS:
+        counts = _mapping(completeness.get(ecosystem), f"completeness.{ecosystem}")
+        status = counts.get("status")
+        unmatched_count = sum(item_ecosystem == ecosystem for _, item_ecosystem in unmatched)
+        raw_count = counts.get("raw_unique_source_label_pairs")
+        if status == "COMPLETE":
+            metrics[ecosystem] = Metric(
+                MetricStatus.AVAILABLE,
+                unmatched_count,
+                cast(int, raw_count),
+                float(unmatched_count),
+                FRONTIER_UNIT,
+                "COMPLETE_SOURCE_LABEL_EVIDENCE_AND_EXACT_CANDIDATE_LABEL_EXCLUSION",
+                observed_hashes[pool.name],
+            )
+        elif status == "INCOMPLETE":
+            metrics[ecosystem] = Metric(
+                MetricStatus.INDETERMINATE,
+                None,
+                None,
+                None,
+                FRONTIER_UNIT,
+                "ECOSYSTEM_SOURCE_LABEL_EVIDENCE_INCOMPLETE",
+                observed_hashes[pool.name],
+            )
+        else:
+            raise FrontierError(f"invalid ecosystem completeness status: {status}")
+    provenance = {f"nominal_pool_{name}": digest for name, digest in observed_hashes.items()}
+    provenance["nominal_pool_manifest"] = sha256_file(manifest_path)
+    provenance.update(candidate_hashes)
+    return metrics, provenance
+
+
+def _load_authenticated_candidate_labels(
+    ledger_path: Path,
+    manifest_path: Path,
+    composite_path: Path,
+    final_output_manifest_path: Path,
+    pool_candidate: Mapping[str, Any],
+) -> tuple[Mapping[str, tuple[str, str]], Mapping[str, str]]:
+    """Authenticate the discovery-bound ledger, then expose exclusion-match fields."""
+    try:
+        rows, ledger_hash, manifest_hash = load_authenticated_candidate_labels(
+            ledger_path,
+            manifest_path,
+            composite_path,
+            final_output_manifest_path,
+        )
+    except RuntimeError as error:
+        raise FrontierError(str(error)) from error
+    if (
+        pool_candidate.get("ledger_sha256") != ledger_hash
+        or pool_candidate.get("manifest_sha256") != manifest_hash
+    ):
+        raise FrontierError("candidate-label inputs do not match nominal-pool provenance")
+    if pool_candidate.get("row_count") != len(rows):
+        raise FrontierError("candidate-label row count does not reconcile")
+    labels = {
+        row.candidate_label_id: (row.normalized_candidate_label, row.label_class) for row in rows
+    }
+    return labels, {
+        "nominal_candidate_labels": ledger_hash,
+        "nominal_candidate_manifest": manifest_hash,
+    }
+
+
+def _validate_unmatched_pairs(rows: Sequence[Mapping[str, Any]]) -> dict[tuple[str, str], int]:
+    pairs: dict[tuple[str, str], int] = {}
+    for row in rows:
+        if row.get("source_id") != SOURCE_ID:
+            raise FrontierError("nominal source-label table has a foreign source ID")
+        label = _source_label(row.get("normalized_source_repository_label"))
+        ecosystem = _ecosystem(row.get("ecosystem"))
+        count = _positive_integer(row.get("source_document_count"), "source document count")
+        key = (label, ecosystem)
+        if key in pairs:
+            raise FrontierError("nominal source-label table contains a duplicate pair")
+        pairs[key] = count
+    return pairs
+
+
+def _validate_exclusions(
+    rows: Sequence[Mapping[str, Any]],
+    candidate: Mapping[str, Any],
+    candidate_rows: Mapping[str, tuple[str, str]],
+) -> dict[tuple[str, str], int]:
+    pairs: dict[tuple[str, str], int] = {}
+    seen: set[tuple[str, str, str]] = set()
+    for row in rows:
+        if row.get("source_id") != SOURCE_ID:
+            raise FrontierError("candidate exclusion ledger has a foreign source ID")
+        label = _source_label(row.get("normalized_source_repository_label"))
+        ecosystem = _ecosystem(row.get("ecosystem"))
+        count = _positive_integer(row.get("source_document_count"), "source document count")
+        candidate_id = row.get("candidate_label_id")
+        if not isinstance(candidate_id, str) or _SHA256.fullmatch(candidate_id) is None:
+            raise FrontierError("candidate exclusion ID is invalid")
+        if row.get("matched_candidate_label") != label:
+            raise FrontierError("candidate exclusion is not an exact normalized-label match")
+        if row.get("candidate_label_class") not in {
+            "requested",
+            "normalized_requested",
+            "known_alias",
+            "canonical",
+        }:
+            raise FrontierError("candidate exclusion label class is invalid")
+        if candidate_rows.get(candidate_id) != (
+            row.get("matched_candidate_label"),
+            row.get("candidate_label_class"),
+        ):
+            raise FrontierError("candidate exclusion does not match authenticated ledger content")
+        if row.get("candidate_ledger_sha256") != candidate.get("ledger_sha256") or row.get(
+            "candidate_manifest_sha256"
+        ) != candidate.get("manifest_sha256"):
+            raise FrontierError("candidate exclusion provenance does not reconcile")
+        identity = (label, ecosystem, candidate_id)
+        if identity in seen:
+            raise FrontierError("candidate exclusion ledger contains a duplicate row")
+        seen.add(identity)
+        key = (label, ecosystem)
+        previous = pairs.setdefault(key, count)
+        if previous != count:
+            raise FrontierError("candidate exclusion source-document counts conflict")
+    return pairs
+
+
+def _validate_source_evidence(
+    rows: Sequence[Mapping[str, Any]],
+) -> list[tuple[str | None, str, tuple[str, ...]]]:
+    evidence: list[tuple[str | None, str, tuple[str, ...]]] = []
+    seen: set[str] = set()
+    for row in rows:
+        if row.get("source_id") != SOURCE_ID:
+            raise FrontierError("source-label evidence has a foreign source ID")
+        document_id = row.get("source_document_id")
+        member = row.get("source_member")
+        index = row.get("source_document_index")
+        if (
+            not isinstance(document_id, str)
+            or not isinstance(member, str)
+            or not isinstance(index, int)
+            or isinstance(index, bool)
+            or index <= 0
+            or document_id != f"{member}#{index}"
+            or document_id in seen
+        ):
+            raise FrontierError("source-label evidence document identity is invalid or duplicate")
+        seen.add(document_id)
+        raw_references = _sequence(
+            json.loads(str(row.get("raw_source_repository_references_json"))),
+            "raw source references",
+        )
+        if any(not isinstance(value, str) for value in raw_references):
+            raise FrontierError("raw source references must be strings")
+        if tuple(raw_references) != tuple(
+            sorted(set(cast(str, value) for value in raw_references))
+        ):
+            raise FrontierError("raw source references are not sorted and unique")
+        computed_label, computed_status = normalize_source_references(
+            tuple(cast(str, value) for value in raw_references)
+        )
+        ecosystems_raw = _sequence(
+            json.loads(str(row.get("ecosystems_json"))), "source evidence ecosystems"
+        )
+        ecosystems = tuple(_ecosystem(value) for value in ecosystems_raw)
+        if tuple(sorted(set(ecosystems))) != ecosystems:
+            raise FrontierError("source evidence ecosystems are not sorted and unique")
+        external_references_raw = _sequence(
+            json.loads(str(row.get("raw_ecosystem_external_references_json"))),
+            "raw ecosystem external references",
+        )
+        external_references: list[dict[str, str]] = []
+        for external in external_references_raw:
+            if (
+                not isinstance(external, Mapping)
+                or set(external) != {"referenceType", "referenceLocator"}
+                or not isinstance(external.get("referenceType"), str)
+                or not isinstance(external.get("referenceLocator"), str)
+            ):
+                raise FrontierError("raw ecosystem external references are invalid")
+            external_references.append(
+                {
+                    "referenceType": cast(str, external["referenceType"]),
+                    "referenceLocator": cast(str, external["referenceLocator"]),
+                }
+            )
+        if external_references != sorted(
+            external_references,
+            key=lambda item: (item["referenceType"], item["referenceLocator"]),
+        ) or len(
+            {(item["referenceType"], item["referenceLocator"]) for item in external_references}
+        ) != len(external_references):
+            raise FrontierError("raw ecosystem external references are not canonical")
+        if ecosystems_from_external_references(external_references) != ecosystems:
+            raise FrontierError(
+                "source evidence ecosystems do not recompute from raw external references"
+            )
+        status = row.get("label_parse_status")
+        label_raw = row.get("normalized_source_repository_label")
+        if status == "RESOLVED":
+            label = _source_label(label_raw)
+            if computed_status != "RESOLVED" or computed_label != label:
+                raise FrontierError(
+                    "source evidence normalized label does not recompute from raw references"
+                )
+        elif label_raw is None and (
+            status in {"UNRESOLVED", "AMBIGUOUS"}
+            or (status == "STRUCTURALLY_MALFORMED" and not raw_references and not ecosystems)
+        ):
+            label = None
+            if status in {"UNRESOLVED", "AMBIGUOUS"} and (
+                computed_status != status or computed_label is not None
+            ):
+                raise FrontierError(
+                    "source evidence parse status does not recompute from raw references"
+                )
+        else:
+            raise FrontierError("source evidence label status does not reconcile")
+        if row.get("parsing_provenance") != (
+            "SPDX_DESCRIBED_PACKAGE_SOURCE_LABEL_SYNTAX_NORMALIZATION_V1"
+        ):
+            raise FrontierError("source evidence parsing provenance is invalid")
+        evidence.append((label, cast(str, status), ecosystems))
+    return evidence
+
+
+def _reconcile_nominal_evidence(
+    manifest: Mapping[str, Any],
+    unmatched: Mapping[tuple[str, str], int],
+    excluded: Mapping[tuple[str, str], int],
+    evidence: Sequence[tuple[str | None, str, tuple[str, ...]]],
+) -> None:
+    if set(unmatched) & set(excluded):
+        raise FrontierError("a source-label pair is both retained and excluded")
+    global_counts = _mapping(manifest.get("global_counts"), "nominal global counts")
+    if global_counts.get("documents_seen") != len(evidence):
+        raise FrontierError("source-evidence document count does not reconcile")
+    archive_members = global_counts.get("archive_members")
+    documents_seen = global_counts.get("documents_seen")
+    if (
+        not isinstance(archive_members, int)
+        or isinstance(archive_members, bool)
+        or archive_members < 0
+        or not isinstance(documents_seen, int)
+        or isinstance(documents_seen, bool)
+        or documents_seen < 0
+    ):
+        raise FrontierError("archive/source-evidence counts are invalid")
+    no_target = sum(
+        status != "STRUCTURALLY_MALFORMED" and not ecosystems for _, status, ecosystems in evidence
+    )
+    if global_counts.get("documents_without_target_ecosystem") != no_target:
+        raise FrontierError("no-target-ecosystem document count does not reconcile")
+    malformed = global_counts.get("malformed_documents")
+    malformed_members = global_counts.get("malformed_members")
+    if (
+        not isinstance(malformed, int)
+        or isinstance(malformed, bool)
+        or malformed < 0
+        or not isinstance(malformed_members, int)
+        or isinstance(malformed_members, bool)
+        or malformed_members < 0
+        or malformed_members > malformed
+    ):
+        raise FrontierError("global malformed-document counts are invalid")
+    completeness = _mapping(manifest.get("ecosystem_completeness"), "ecosystem completeness")
+    if set(completeness) != set(ECOSYSTEMS):
+        raise FrontierError("ecosystem completeness inventory is not exact")
+    combined = {**unmatched, **excluded}
+    evidence_pairs: Counter[tuple[str, str]] = Counter(
+        (cast(str, label), ecosystem)
+        for label, status, ecosystems in evidence
+        if status == "RESOLVED"
+        for ecosystem in ecosystems
+    )
+    if dict(evidence_pairs) != dict(combined):
+        raise FrontierError(
+            "source evidence document labels/ecosystems do not reconcile with pair ledgers"
+        )
+    structural_malformed = sum(status == "STRUCTURALLY_MALFORMED" for _, status, _ in evidence)
+    if malformed != malformed_members + structural_malformed:
+        raise FrontierError("malformed source evidence does not reconcile")
+    for ecosystem in ECOSYSTEMS:
+        counts = _mapping(completeness[ecosystem], f"completeness.{ecosystem}")
+        resolved = sum(
+            status == "RESOLVED" and ecosystem in ecosystems for _, status, ecosystems in evidence
+        )
+        unresolved = sum(
+            status == "UNRESOLVED" and ecosystem in ecosystems for _, status, ecosystems in evidence
+        )
+        ambiguous = sum(
+            status == "AMBIGUOUS" and ecosystem in ecosystems for _, status, ecosystems in evidence
+        )
+        raw_pairs = sum(pair_ecosystem == ecosystem for _, pair_ecosystem in combined)
+        unmatched_pairs = sum(pair_ecosystem == ecosystem for _, pair_ecosystem in unmatched)
+        excluded_pairs = sum(pair_ecosystem == ecosystem for _, pair_ecosystem in excluded)
+        pair_observations = sum(
+            count for (_, pair_ecosystem), count in combined.items() if pair_ecosystem == ecosystem
+        )
+        expected = {
+            "resolved_repository_label_documents": resolved,
+            "unresolved_repository_label_documents": unresolved,
+            "ambiguous_repository_label_documents": ambiguous,
+            "pair_observations": pair_observations,
+            "raw_unique_source_label_pairs": raw_pairs,
+            "excluded_unique_source_label_pairs": excluded_pairs,
+            "unmatched_unique_source_label_pairs": unmatched_pairs,
+            "status": (
+                "COMPLETE"
+                if archive_members > 0
+                and documents_seen > 0
+                and malformed == unresolved == ambiguous == 0
+                else "INCOMPLETE"
+            ),
+        }
+        if dict(counts) != expected:
+            raise FrontierError(f"ecosystem completeness counts do not reconcile: {ecosystem}")
+    statuses = {str(_mapping(completeness[e], e)["status"]) for e in ECOSYSTEMS}
+    expected_status = (
+        "COMPLETE"
+        if statuses == {"COMPLETE"}
+        else "INCOMPLETE"
+        if statuses == {"INCOMPLETE"}
+        else "PARTIALLY_COMPLETE"
+    )
+    if manifest.get("status") != expected_status:
+        raise FrontierError("global nominal source-label status does not reconcile")
+
+
+def _manifest_sha256(value: object, location: str) -> str:
+    if not isinstance(value, str) or _SHA256.fullmatch(value) is None:
+        raise FrontierError(f"{location} must be a lowercase SHA-256")
+    return value
+
+
+def _source_label(value: object) -> str:
+    if not isinstance(value, str):
+        raise FrontierError(f"normalized source repository label is invalid: {value!r}")
+    try:
+        normalized = normalize_github_repository(value)
+    except ValueError as error:
+        raise FrontierError(f"normalized source repository label is invalid: {value!r}") from error
+    if normalized != value:
+        raise FrontierError(f"source repository label is not syntax-normalized: {value!r}")
+    return value
+
+
+def _positive_integer(value: object, location: str) -> int:
+    if not isinstance(value, int) or isinstance(value, bool) or value <= 0:
+        raise FrontierError(f"{location} must be a positive integer")
+    return value
+
+
+def _schema_payload(schema: pa.Schema) -> list[dict[str, object]]:
+    return [
+        {"name": field.name, "type": str(field.type), "nullable": field.nullable}
+        for field in schema
+    ]
 
 
 def _build_metrics(
@@ -629,9 +1103,7 @@ def _build_metrics(
             )
             temporal_indeterminate = workflow_unknown > 0 or temporal_unknown > 0
             temporal_metric = Metric(
-                MetricStatus.INDETERMINATE
-                if temporal_indeterminate
-                else MetricStatus.AVAILABLE,
+                MetricStatus.INDETERMINATE if temporal_indeterminate else MetricStatus.AVAILABLE,
                 temporal_positive,
                 generation,
                 None if temporal_indeterminate else float(temporal_positive),
@@ -642,9 +1114,7 @@ def _build_metrics(
                 population_sha256,
             )
             temporal_rows = [
-                row
-                for row in positive_rows
-                if row["temporal_classification"] == "POSITIVE"
+                row for row in positive_rows if row["temporal_classification"] == "POSITIVE"
             ]
             if ecosystem == "Maven":
                 dependency_metric = Metric(
@@ -658,12 +1128,10 @@ def _build_metrics(
                 )
             else:
                 dependency_unknown = sum(
-                    row["dependency_classification"] == "INDETERMINATE"
-                    for row in temporal_rows
+                    row["dependency_classification"] == "INDETERMINATE" for row in temporal_rows
                 )
                 dependency_positive = sum(
-                    row["dependency_classification"] == "POSITIVE"
-                    for row in temporal_rows
+                    row["dependency_classification"] == "POSITIVE" for row in temporal_rows
                 )
                 dependency_indeterminate = temporal_indeterminate or dependency_unknown > 0
                 denominator = len(temporal_rows)
@@ -850,9 +1318,7 @@ def _stage_rows(
     ]
 
 
-def _state_count_rows(
-    run_id: str, rows: Sequence[Mapping[str, object]]
-) -> list[dict[str, object]]:
+def _state_count_rows(run_id: str, rows: Sequence[Mapping[str, object]]) -> list[dict[str, object]]:
     counts = Counter((str(row["ecosystem"]), str(row["final_state"])) for row in rows)
     return [
         {
@@ -884,9 +1350,7 @@ def _transition_rows(
         for position, dimension in enumerate(DIMENSIONS):
             values = contract.dimensions[dimension]
             other_names = tuple(name for name in DIMENSIONS if name != dimension)
-            other_products = itertools.product(
-                *(contract.dimensions[name] for name in other_names)
-            )
+            other_products = itertools.product(*(contract.dimensions[name] for name in other_names))
             contexts = list(other_products)
             change_class = (
                 "ADVISORY_CONSTRUCT_CHANGE"
@@ -953,9 +1417,7 @@ def _advisory_screen(rule: str, threshold: float, osv: Metric, ghad: Metric) -> 
     if ScreenState.INDETERMINATE in screens:
         return ScreenState.INDETERMINATE
     return (
-        ScreenState.PASS
-        if all(item is ScreenState.PASS for item in screens)
-        else ScreenState.FAIL
+        ScreenState.PASS if all(item is ScreenState.PASS for item in screens) else ScreenState.FAIL
     )
 
 

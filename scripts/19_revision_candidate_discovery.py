@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
+import subprocess
 from dataclasses import asdict
 from pathlib import Path
 
@@ -56,15 +58,31 @@ def main() -> int:
         raise SystemExit("GITHUB_TOKEN is required only with --execute")
     if not args.run_id:
         raise SystemExit("--run-id is required with --execute")
-    identity = build_discovery_run_identity(
-        repository_root=find_repository_root(), config=config, run_id=args.run_id
-    )
+    repository_root = find_repository_root()
     run_root = args.cache / "runs" / args.run_id
     with ExclusiveDiscoveryRunLock(args.cache):
-        cache = ImmutableResponseCache(run_root)
-        checkpoints = DiscoveryCheckpointStore(
-            run_root / "checkpoints", config.sha256, identity
+        identity = build_discovery_run_identity(
+            repository_root=repository_root, config=config, run_id=args.run_id
         )
+        cache = ImmutableResponseCache(run_root)
+        checkpoints = DiscoveryCheckpointStore(run_root / "checkpoints", config.sha256, identity)
+        if not checkpoints.finalized:
+            checkpoints.recover_interrupted()
+            commit = subprocess.run(
+                ["git", "rev-parse", "HEAD"],
+                cwd=repository_root,
+                check=True,
+                capture_output=True,
+                text=True,
+            ).stdout.strip()
+            checkpoints.record_invocation(
+                code_commit=commit,
+                dependency_lock_sha256=hashlib.sha256(
+                    (repository_root / "uv.lock").read_bytes()
+                ).hexdigest(),
+                api_version=config.github_api_version,
+                repository_root=repository_root,
+            )
         with GitHubCodeSearchClient(
             token=token,
             api_version=config.github_api_version,

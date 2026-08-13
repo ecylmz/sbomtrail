@@ -59,9 +59,7 @@ def test_config_rejects_unsafe_query_ids_and_non_github_endpoint(
     ("minimum", "maximum"),
     [(0, 1), (0, 393_215), (7, 12), (91, 92)],
 )
-def test_inclusive_partition_bisection_has_no_gap_or_overlap(
-    minimum: int, maximum: int
-) -> None:
+def test_inclusive_partition_bisection_has_no_gap_or_overlap(minimum: int, maximum: int) -> None:
     parent = SizePartition(minimum, maximum)
     left, right = parent.bisect()
     assert left.minimum == parent.minimum
@@ -75,7 +73,7 @@ def test_partition_action_retrieves_bisects_retries_and_fails_closed() -> None:
     retrieve = partition_action(
         PartitionObservation(broad, 1_000, False), result_cap=1_000, maximum_retries=5
     )
-    assert retrieve.action is PartitionAction.RETRIEVE_ALL_PAGES
+    assert retrieve.action is PartitionAction.RETRIEVE_SINGLE_PAGE
 
     bisect = partition_action(
         PartitionObservation(broad, 1_001, False), result_cap=1_000, maximum_retries=5
@@ -106,6 +104,26 @@ def test_partition_action_retrieves_bisects_retries_and_fails_closed() -> None:
     assert collision.reason == "one_byte_partition_exceeds_result_cap"
 
 
+def test_schema_v4_leaf_boundary_is_exactly_100() -> None:
+    broad = SizePartition(0, 393_215)
+    assert (
+        partition_action(
+            PartitionObservation(broad, 100, False),
+            result_cap=100,
+            maximum_retries=5,
+        ).action
+        is PartitionAction.RETRIEVE_SINGLE_PAGE
+    )
+    assert (
+        partition_action(
+            PartitionObservation(broad, 101, False),
+            result_cap=100,
+            maximum_retries=5,
+        ).action
+        is PartitionAction.BISECT
+    )
+
+
 def test_pagination_receipt_requires_every_page_and_exact_item_count() -> None:
     complete = PaginationReceipt(201, 100, 1_000, (1, 2, 3), 201)
     assert complete.expected_pages == (1, 2, 3)
@@ -121,6 +139,7 @@ def test_pagination_receipt_requires_every_page_and_exact_item_count() -> None:
     assert over_cap.state is PaginationCompleteness.OVER_CAP
     incomplete = PaginationReceipt(2, 100, 1_000, (1,), 2, incomplete_results=True)
     assert incomplete.state is PaginationCompleteness.RESPONSE_INCOMPLETE
+    assert PaginationReceipt(0, 100, 1_000, (1,), 0).expected_pages == (1,)
 
 
 def _membership(
@@ -161,9 +180,7 @@ def test_memberships_preserve_query_provenance_and_deterministic_yields() -> Non
         3,
     ]
     q1_q2 = next(
-        cell
-        for cell in diagnostics.query_overlap
-        if cell.left == "q1" and cell.right == "q2"
+        cell for cell in diagnostics.query_overlap if cell.left == "q1" and cell.right == "q2"
     )
     assert q1_q2.shared_unique_repositories == 1
     workflow_shell = next(
@@ -201,14 +218,10 @@ def test_reverse_call_plan_reaches_fixed_point_and_fails_on_unresolved_reference
         '"uses:org/shared/.github/workflows/sbom.yml@" path:.github/workflows'
     )
 
-    next_state = advance_reverse_call_plan(
-        state, verified_qualifying_coordinates=[root, caller]
-    )
+    next_state = advance_reverse_call_plan(state, verified_qualifying_coordinates=[root, caller])
     assert next_state.status is ReverseCallStatus.CONTINUE
     assert next_state.frontier == (caller,)
-    fixed = advance_reverse_call_plan(
-        next_state, verified_qualifying_coordinates=[root, caller]
-    )
+    fixed = advance_reverse_call_plan(next_state, verified_qualifying_coordinates=[root, caller])
     assert fixed.status is ReverseCallStatus.FIXED_POINT
     assert fixed.frontier == ()
 

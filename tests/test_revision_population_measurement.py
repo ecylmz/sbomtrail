@@ -10,12 +10,16 @@ from typing import Any
 
 import pyarrow as pa  # type: ignore[import-untyped]
 import pyarrow.parquet as pq  # type: ignore[import-untyped]
+import pytest
 
+import sbomtrail.revision.population_measurement as population_measurement
 from sbomtrail.io import sha256_file
+from sbomtrail.revision.local_git import GitBlobBatchReader
 from sbomtrail.revision.population_measurement import measure_population
 from sbomtrail.revision.repository_acquisition import (
     ACQUISITION_PROVENANCE_SCHEMA_VERSION,
     ACQUISITION_SOURCE_BUNDLE_PATHS,
+    LEGACY_ACQUISITION_PROVENANCE_SCHEMA_VERSION,
     PRIVATE_RESEARCH_WORKSPACE_ROLE,
     CodeProvenance,
     SourceFileHash,
@@ -43,6 +47,19 @@ def _code_provenance() -> CodeProvenance:
         executed_source_files=files,
         executed_source_bundle_sha256=bundle,
         private_origin_commit=ACQUISITION_COMMIT,
+        public_mirror_commit=None,
+    )
+
+
+def _legacy_code_provenance() -> CodeProvenance:
+    current = _code_provenance()
+    return CodeProvenance(
+        schema_version=LEGACY_ACQUISITION_PROVENANCE_SCHEMA_VERSION,
+        executing_repository_role=PRIVATE_RESEARCH_WORKSPACE_ROLE,
+        executing_commit=current.executing_commit,
+        executed_source_files=current.executed_source_files,
+        executed_source_bundle_sha256=current.executed_source_bundle_sha256,
+        private_origin_commit=current.executing_commit,
         public_mirror_commit=None,
     )
 
@@ -250,11 +267,7 @@ def _manifest(
             "git_fsck_connectivity_only_passes": True,
         },
     }
-    path = (
-        cache_root
-        / "runs/fixture-acquisition/manifests"
-        / f"{payload['cache_key']}-{tip}.json"
-    )
+    path = cache_root / "runs/fixture-acquisition/manifests" / f"{payload['cache_key']}-{tip}.json"
     _write_json(path, payload)
     return path, sha256_file(path)
 
@@ -352,6 +365,21 @@ def _fixture_inputs(tmp_path: Path) -> tuple[Path, Path, Path, str]:
     return snapshot, summary, cache_root, direct_tip
 
 
+def _rewrite_acquisition_as_legacy(summary_path: Path, cache_root: Path) -> None:
+    summary = json.loads(summary_path.read_text(encoding="utf-8"))
+    provenance = _legacy_code_provenance().payload()
+    for reference in summary["manifests"]:
+        manifest_path = cache_root / reference["manifest_path"]
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        manifest["schema_version"] = LEGACY_ACQUISITION_PROVENANCE_SCHEMA_VERSION
+        manifest["code_provenance"] = provenance
+        _write_json(manifest_path, manifest)
+        reference["manifest_sha256"] = sha256_file(manifest_path)
+    summary["schema_version"] = LEGACY_ACQUISITION_PROVENANCE_SCHEMA_VERSION
+    summary["code_provenance"] = provenance
+    _write_json(summary_path, summary)
+
+
 def _run(tmp_path: Path, output_name: str) -> tuple[dict[str, Any], list[dict[str, Any]], Any]:
     snapshot, summary, cache_root, direct_tip = _fixture_inputs(tmp_path)
     output = tmp_path / output_name
@@ -394,9 +422,7 @@ def test_population_measurement_covers_history_and_fails_closed(tmp_path: Path) 
     assert {row["temporal_classification"] for row in missing_pairs} == {"INDETERMINATE"}
     incomplete_pairs = [row for row in pairs if row["github_node_id"] == "NODE_INCOMPLETE"]
     assert len(incomplete_pairs) == 6
-    assert {row["ecosystem_classification"] for row in incomplete_pairs} == {
-        "INDETERMINATE"
-    }
+    assert {row["ecosystem_classification"] for row in incomplete_pairs} == {"INDETERMINATE"}
     assert {row["workflow_reason_code"] for row in incomplete_pairs} == {"FETCH_FAILED"}
 
     direct_pairs = [row for row in pairs if row["github_node_id"] == "NODE_DIRECT"]
@@ -422,9 +448,7 @@ def test_population_measurement_covers_history_and_fails_closed(tmp_path: Path) 
         row for row in direct_pairs if row["ecosystem"] == "PyPI" and row["window_months"] == 12
     )
     assert pypi_12["introduction_proxy_commit"] != direct["earliest_direct_commit"]
-    assert pypi_12["introduction_proxy_committer_at"] == datetime(
-        2020, 3, 1, tzinfo=UTC
-    )
+    assert pypi_12["introduction_proxy_committer_at"] == datetime(2020, 3, 1, tzinfo=UTC)
 
     unrelated_npm = next(
         row
@@ -436,6 +460,73 @@ def test_population_measurement_covers_history_and_fails_closed(tmp_path: Path) 
     assert workflow["NODE_UNRELATED"]["direct_classification"] == "POSITIVE"
     assert unrelated_npm["workflow_classification"] == "INDETERMINATE"
     assert unrelated_npm["workflow_reason_code"] == ("PROJECT_BOUNDARY_RELEVANCE_NOT_ESTABLISHED")
+
+    workflow_fields = (
+        "github_node_id",
+        "history_state_count",
+        "workflow_material_state_count",
+        "workflow_revision_count",
+        "workflow_paths_examined_json",
+        "direct_classification",
+        "direct_reason_code",
+        "earliest_direct_committer_at",
+        "earliest_direct_author_at",
+        "earliest_direct_path",
+        "direct_evidence_json",
+        "unresolved_evidence_json",
+    )
+    pair_fields = (
+        "github_node_id",
+        "ecosystem",
+        "window_months",
+        "ecosystem_classification",
+        "ecosystem_reason_code",
+        "manifest_paths_json",
+        "project_history_complete",
+        "project_history_errors_json",
+        "project_material_state_count",
+        "workflow_classification",
+        "workflow_reason_code",
+        "introduction_proxy_classification",
+        "introduction_proxy_reason_code",
+        "introduction_proxy_committer_at",
+        "introduction_proxy_path",
+        "introduction_proxy_evidence_json",
+        "temporal_classification",
+        "temporal_reason_code",
+        "pre_boundary",
+        "post_boundary",
+        "dependency_classification",
+        "dependency_reason_code",
+        "dependency_pre_path",
+        "dependency_post_path",
+    )
+    golden_projection = {
+        "workflow": [
+            {field: row[field] for field in workflow_fields}
+            for _node, row in sorted(workflow.items())
+        ],
+        "pairs": [
+            {field: row[field] for field in pair_fields}
+            for row in sorted(
+                pairs,
+                key=lambda item: (
+                    item["github_node_id"],
+                    item["ecosystem"],
+                    item["window_months"],
+                ),
+            )
+        ],
+    }
+    golden_digest = hashlib.sha256(
+        json.dumps(
+            golden_projection,
+            sort_keys=True,
+            separators=(",", ":"),
+            default=str,
+        ).encode()
+    ).hexdigest()
+    assert golden_digest == "4a7b66e545dd4a1e2e5938ba64358efc95d7c4ef5a13184a2d79a966ebe141ed"
 
 
 def test_population_outputs_are_byte_deterministic(tmp_path: Path) -> None:
@@ -458,6 +549,23 @@ def test_population_outputs_are_byte_deterministic(tmp_path: Path) -> None:
     assert results[0].output_sha256 == results[1].output_sha256
 
 
+def test_population_accepts_truthful_legacy_private_acquisition(tmp_path: Path) -> None:
+    snapshot, summary, cache_root, _tip = _fixture_inputs(tmp_path)
+    _rewrite_acquisition_as_legacy(summary, cache_root)
+    result = measure_population(
+        repository_snapshot=snapshot,
+        acquisition_summary=summary,
+        cache_root=cache_root,
+        methodology_path=METHODOLOGY,
+        registry_path=REGISTRY,
+        output_directory=tmp_path / "legacy-output",
+        run_id="fixture-legacy-measurement",
+        code_commit=MEASUREMENT_COMMIT,
+        acquisition_code_commit=ACQUISITION_COMMIT,
+    )
+    assert pq.read_table(result.workflow_ledger).num_rows == 5
+
+
 def test_population_rejects_wrong_acquisition_code_revision(tmp_path: Path) -> None:
     snapshot, summary, cache_root, _tip = _fixture_inputs(tmp_path)
     try:
@@ -476,3 +584,33 @@ def test_population_rejects_wrong_acquisition_code_revision(tmp_path: Path) -> N
         assert "required code revision" in str(error)
     else:
         raise AssertionError("mismatched acquisition code revision was accepted")
+
+
+def test_population_reader_lease_closes_on_exception(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    closed: list[Path] = []
+
+    def record_close(reader: GitBlobBatchReader) -> None:
+        closed.append(reader.repository)
+
+    def fail_after_open(**kwargs: Any) -> Any:
+        kwargs["reader_lease"].open(tmp_path)
+        raise RuntimeError("forced measurement failure")
+
+    monkeypatch.setattr(GitBlobBatchReader, "close", record_close)
+    monkeypatch.setattr(population_measurement, "_measure_population", fail_after_open)
+    with pytest.raises(RuntimeError, match="forced measurement failure"):
+        measure_population(
+            repository_snapshot=tmp_path / "unused-snapshot.parquet",
+            acquisition_summary=tmp_path / "unused-summary.json",
+            cache_root=tmp_path,
+            methodology_path=METHODOLOGY,
+            registry_path=REGISTRY,
+            output_directory=tmp_path / "unused-output",
+            run_id="unused-run",
+            code_commit=MEASUREMENT_COMMIT,
+            acquisition_code_commit=ACQUISITION_COMMIT,
+        )
+    assert closed == [tmp_path.resolve()]

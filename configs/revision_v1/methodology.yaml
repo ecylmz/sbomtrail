@@ -1,6 +1,6 @@
 schema_version: 1
-methodology_version: sbomtrail-reviewer-redesign-v1.1
-amendment_id: AMENDMENT-005
+methodology_version: sbomtrail-reviewer-redesign-v1.4
+amendment_id: AMENDMENT-015
 supersedes_methodology_freeze: 8124d3c
 frozen_on: 2026-08-13
 
@@ -97,10 +97,13 @@ candidate_sources:
         prevalence, or saturation from unverified rows.
     - id: github-100k-sboms
       rule: >-
-        Enumerate every parseable repository identity as a nominal-pool and
-        overlap frame; independently verify workflow evidence only for
-        identities also recalled by a primary candidate channel, and never
-        treat the researcher-generated SBOM as operational evidence.
+        Enumerate each unique normalized source-repository-label and target-
+        ecosystem pair as bounded raw-abundance and overlap evidence. Normalize
+        syntax without live alias or transfer resolution; apply only
+        authenticated exact candidate-label exclusions; independently verify
+        workflow evidence only for identities also recalled by a primary
+        candidate channel; and never treat the researcher-generated SBOM as
+        operational evidence, untreated status, eligibility, or comparability.
       artifact_authority: data_sources.yaml
   optional_low_specificity_sources:
     - id: beyond-compliance

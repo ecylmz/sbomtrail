@@ -9,10 +9,12 @@ from __future__ import annotations
 
 import os
 import subprocess
+from contextlib import suppress
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
 from pathlib import Path
+from typing import IO
 
 
 class GitFailure(StrEnum):
@@ -76,6 +78,144 @@ class GitCommandError(RuntimeError):
 class PathChange:
     status: str
     paths: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class GitBlobObject:
+    """One blob response returned by the persistent Git object reader."""
+
+    object_id: str
+    content: bytes
+
+
+class GitBlobBatchReader:
+    """Read many Git blobs through one ``git cat-file --batch`` process.
+
+    The reader changes only the transport.  Callers still request exact
+    ``commit:path`` objects, so deleted paths, path movement, and promisor
+    failures retain their existing semantics.  It intentionally retains no
+    blob payloads or request keys: content-addressed *decisions* are cached by
+    the scientific callers, while this transport remains bounded in memory.
+    """
+
+    def __init__(self, repository: Path) -> None:
+        self.repository = repository.resolve()
+        self._process: subprocess.Popen[bytes] | None = None
+        self.request_count = 0
+
+    def __enter__(self) -> GitBlobBatchReader:
+        return self
+
+    def __exit__(self, _exc_type: object, _exc: object, _traceback: object) -> None:
+        self.close()
+
+    def _start(self) -> None:
+        if self._process is not None:
+            return
+        self._process = subprocess.Popen(
+            ["git", "-C", str(self.repository), "cat-file", "--batch", "-Z"],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            # Git errors are represented by the batch protocol.  Discarding
+            # incidental stderr prevents an unread pipe from deadlocking a
+            # long-running repository scan.
+            stderr=subprocess.DEVNULL,
+            env=_git_environment(),
+            # Keep the pipe buffered.  ``_read_until_nul`` reads one logical
+            # byte at a time, but BufferedReader fills from the OS in blocks;
+            # this avoids one syscall per header byte on long histories.
+            bufsize=-1,
+        )
+
+    @staticmethod
+    def _read_exact(stream: IO[bytes], size: int) -> bytes:
+        chunks: list[bytes] = []
+        remaining = size
+        while remaining:
+            chunk = stream.read(remaining)
+            if not chunk:
+                raise GitCommandError("git cat-file --batch ended before the blob payload")
+            chunks.append(chunk)
+            remaining -= len(chunk)
+        return b"".join(chunks)
+
+    @staticmethod
+    def _read_until_nul(stream: IO[bytes]) -> bytes:
+        value = bytearray()
+        while True:
+            byte = stream.read(1)
+            if not byte:
+                raise GitCommandError("git cat-file --batch ended before the NUL delimiter")
+            if byte == b"\0":
+                return bytes(value)
+            value.extend(byte)
+
+    def read_object(self, commit_sha: str, path: str) -> GitBlobObject:
+        """Read one exact blob and fail closed for missing/non-blob objects."""
+
+        if "\0" in path:
+            raise GitCommandError("Git paths containing NUL are invalid")
+        self._start()
+        process = self._process
+        if process is None or process.stdin is None or process.stdout is None:
+            raise GitCommandError("git cat-file --batch could not be started")
+        expression = f"{commit_sha}:{path}".encode("utf-8", errors="surrogateescape")
+        try:
+            process.stdin.write(expression + b"\0")
+            process.stdin.flush()
+            header = self._read_until_nul(process.stdout)
+        except (BrokenPipeError, OSError) as error:
+            raise GitCommandError(f"git cat-file --batch request failed: {error}") from error
+        if not header:
+            raise GitCommandError("git cat-file --batch returned no object header")
+        fields = header.split(b" ", 2)
+        if len(fields) == 2 and fields[1] == b"missing":
+            raise GitCommandError(f"git cat-file --batch missing object: {expression!r}")
+        if len(fields) != 3:
+            raise GitCommandError(f"malformed git cat-file --batch header: {header!r}")
+        object_id_bytes, object_type, size_bytes = fields
+        try:
+            object_id = object_id_bytes.decode("ascii")
+            size = int(size_bytes)
+        except (UnicodeDecodeError, ValueError) as error:
+            raise GitCommandError(f"malformed git cat-file --batch header: {header!r}") from error
+        content = self._read_exact(process.stdout, size)
+        separator = self._read_exact(process.stdout, 1)
+        if separator != b"\0":
+            raise GitCommandError("malformed git cat-file --batch payload separator")
+        if object_type != b"blob":
+            raise GitCommandError(
+                f"git cat-file --batch returned {object_type.decode('ascii', errors='replace')} "
+                f"for {expression!r}"
+            )
+        self.request_count += 1
+        return GitBlobObject(object_id, content)
+
+    def read(self, commit_sha: str, path: str) -> bytes:
+        """Read one exact blob as bytes."""
+
+        return self.read_object(commit_sha, path).content
+
+    def close(self) -> None:
+        process = self._process
+        self._process = None
+        if process is None:
+            return
+        if process.stdin is not None:
+            with suppress(OSError):
+                process.stdin.close()
+        try:
+            process.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            process.terminate()
+            try:
+                process.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait()
+        if process.stdout is not None:
+            with suppress(OSError):
+                process.stdout.close()
 
 
 def _git_environment() -> dict[str, str]:
@@ -257,9 +397,7 @@ def present_paths(
     )
     assert isinstance(output, bytes)
     return frozenset(
-        part.decode("utf-8", errors="surrogateescape")
-        for part in output.split(b"\x00")
-        if part
+        part.decode("utf-8", errors="surrogateescape") for part in output.split(b"\x00") if part
     )
 
 
@@ -275,13 +413,15 @@ def changed_paths_by_commit(
         raise GitCommandError("history has no resolved tip")
     arguments = ["log"]
     arguments.append("--first-parent" if first_parent else "--full-history")
-    arguments.extend([
-        "--reverse",
-        "--format=%x1e%H%x00",
-        "--name-only",
-        "-z",
-        history.resolved_tip,
-    ])
+    arguments.extend(
+        [
+            "--reverse",
+            "--format=%x1e%H%x00",
+            "--name-only",
+            "-z",
+            history.resolved_tip,
+        ]
+    )
     if pathspecs:
         arguments.extend(["--", *pathspecs])
     output = _run_git(
@@ -352,9 +492,7 @@ def path_changes_by_commit(
             changes.append(
                 PathChange(
                     status,
-                    tuple(
-                        path.decode("utf-8", errors="surrogateescape") for path in raw_paths
-                    ),
+                    tuple(path.decode("utf-8", errors="surrogateescape") for path in raw_paths),
                 )
             )
             index += 1 + path_count

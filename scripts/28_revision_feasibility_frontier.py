@@ -26,16 +26,13 @@ def parse_args() -> argparse.Namespace:
         "--population-ledger",
         type=Path,
         default=Path(
-            "data/processed/revision_v1/population-measurement/"
-            "repository_ecosystem_ledger.parquet"
+            "data/processed/revision_v1/population-measurement/repository_ecosystem_ledger.parquet"
         ),
     )
     parser.add_argument(
         "--population-manifest",
         type=Path,
-        default=Path(
-            "data/processed/revision_v1/population-measurement/measurement_manifest.json"
-        ),
+        default=Path("data/processed/revision_v1/population-measurement/measurement_manifest.json"),
     )
     parser.add_argument(
         "--advisory-entries",
@@ -56,29 +53,63 @@ def parse_args() -> argparse.Namespace:
         "--discovery-diagnostic",
         type=Path,
         default=Path(
-            "data/processed/revision_v1/discovery-diagnostics/"
-            "discovery_diagnostic_summary.json"
+            "data/processed/revision_v1/discovery-diagnostics/discovery_diagnostic_summary.json"
         ),
     )
     parser.add_argument(
         "--discovery-manifest",
         type=Path,
-        default=Path(
-            "data/processed/revision_v1/discovery-diagnostics/diagnostic_manifest.json"
-        ),
+        default=Path("data/processed/revision_v1/discovery-diagnostics/diagnostic_manifest.json"),
     )
     parser.add_argument(
         "--nominal-pool",
         type=Path,
         help=(
-            "Optional exact GitHub-100k repository/ecosystem pair table. If omitted, "
-            "pool screens remain INDETERMINATE_MEASUREMENT."
+            "Optional GitHub-100k normalized-source-label/ecosystem pair table after "
+            "authenticated exact candidate-label exclusion. If omitted, pool screens "
+            "remain INDETERMINATE_MEASUREMENT."
         ),
     )
     parser.add_argument(
         "--nominal-pool-manifest",
         type=Path,
         help="Required hash manifest whenever --nominal-pool is supplied.",
+    )
+    parser.add_argument(
+        "--nominal-pool-source-evidence",
+        type=Path,
+        help="Required source-document evidence table whenever --nominal-pool is supplied.",
+    )
+    parser.add_argument(
+        "--nominal-pool-exclusions",
+        type=Path,
+        help="Required exact candidate-label exclusion ledger whenever --nominal-pool is supplied.",
+    )
+    parser.add_argument(
+        "--nominal-candidate-labels",
+        type=Path,
+        help=(
+            "Required authenticated candidate-label Parquet ledger whenever "
+            "--nominal-pool is supplied."
+        ),
+    )
+    parser.add_argument(
+        "--nominal-candidate-manifest",
+        type=Path,
+        help=(
+            "Required manifest authenticating --nominal-candidate-labels whenever "
+            "--nominal-pool is supplied."
+        ),
+    )
+    parser.add_argument(
+        "--nominal-terminal-discovery-composite",
+        type=Path,
+        help="Required terminal AMENDMENT-015 composite for candidate-ledger authentication.",
+    )
+    parser.add_argument(
+        "--nominal-final-candidate-output-manifest",
+        type=Path,
+        help="Required final fixed-point discovery output manifest for candidate authentication.",
     )
     parser.add_argument(
         "--output-directory",
@@ -108,6 +139,12 @@ def main() -> int:
         discovery_manifest=args.discovery_manifest,
         nominal_pool=args.nominal_pool,
         nominal_pool_manifest=args.nominal_pool_manifest,
+        nominal_pool_source_evidence=args.nominal_pool_source_evidence,
+        nominal_pool_exclusions=args.nominal_pool_exclusions,
+        nominal_candidate_labels=args.nominal_candidate_labels,
+        nominal_candidate_manifest=args.nominal_candidate_manifest,
+        nominal_terminal_discovery_composite=args.nominal_terminal_discovery_composite,
+        nominal_final_candidate_output_manifest=(args.nominal_final_candidate_output_manifest),
         output_directory=args.output_directory,
         run_id=args.run_id,
         code_commit=code_commit,

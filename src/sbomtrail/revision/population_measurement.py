@@ -12,7 +12,7 @@ import json
 import os
 import re
 import tempfile
-from collections import Counter
+from collections import Counter, OrderedDict
 from dataclasses import asdict, dataclass
 from enum import StrEnum
 from pathlib import Path, PurePosixPath
@@ -35,26 +35,31 @@ from sbomtrail.revision.invocation import Decision, InvocationEvidence, qualify_
 from sbomtrail.revision.local_git import (
     CommitState,
     FirstParentHistory,
+    GitBlobBatchReader,
+    GitBlobObject,
     GitCommandError,
+    PathChange,
     path_changes_by_commit,
     present_paths,
-    read_blob,
     scan_first_parent_history,
 )
 from sbomtrail.revision.repository_acquisition import (
     ACQUISITION_PROVENANCE_SCHEMA_VERSION,
     ACQUISITION_SOURCE_BUNDLE_PATHS,
+    LEGACY_ACQUISITION_PROVENANCE_SCHEMA_VERSION,
+    PRIVATE_RESEARCH_WORKSPACE_ROLE,
     CodeProvenance,
     code_provenance_from_payload,
     contained_evidence_path,
     validate_run_id,
 )
 from sbomtrail.revision.temporal import assess_temporal_observability
-from sbomtrail.revision.workflow import qualify_workflow_text
+from sbomtrail.revision.workflow import WorkflowDecision, qualify_workflow_text
 
 _SHA1 = re.compile(r"^[0-9a-f]{40}$")
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
 _WORKFLOW_PATH = re.compile(r"^\.github/workflows/[^/]+\.(?:yml|yaml)$")
+_WORKFLOW_PARSE_CACHE_MAX_ENTRIES = 512
 
 
 class MeasurementState(StrEnum):
@@ -123,6 +128,17 @@ class WorkflowObservation:
 
 
 @dataclass(frozen=True)
+class WorkflowBlobParse:
+    """Parsed content for one content-addressed workflow blob."""
+
+    object_id: str
+    decision: WorkflowDecision | None
+    requirements: tuple[str, ...]
+    targeted_cli_evidence: tuple[TargetedCliEvidence, ...]
+    error: str | None
+
+
+@dataclass(frozen=True)
 class WorkflowScan:
     classification: MeasurementState
     reason_code: str
@@ -144,6 +160,35 @@ class PopulationOutputs:
     stage_counts: Path
     manifest: Path
     output_sha256: dict[str, str]
+
+
+class _ReaderLease:
+    """Own the one repository reader active in a population iteration."""
+
+    def __init__(self) -> None:
+        self._reader: GitBlobBatchReader | None = None
+
+    def __enter__(self) -> _ReaderLease:
+        return self
+
+    def __exit__(self, _exc_type: object, _exc: object, _traceback: object) -> None:
+        self.close()
+
+    def open(self, repository: Path) -> GitBlobBatchReader:
+        self.close()
+        self._reader = GitBlobBatchReader(repository)
+        return self._reader
+
+    def release(self, reader: GitBlobBatchReader) -> None:
+        reader.close()
+        if self._reader is reader:
+            self._reader = None
+
+    def close(self) -> None:
+        reader = self._reader
+        self._reader = None
+        if reader is not None:
+            reader.close()
 
 
 WORKFLOW_SCHEMA = pa.schema(
@@ -290,7 +335,11 @@ def _load_acquisitions(
     cache_root = contained_evidence_path(cache_root, cache_root, expected="directory")
     summary_path = contained_evidence_path(cache_root, summary_path, expected="file")
     summary = _read_json(summary_path)
-    if summary.get("schema_version") != ACQUISITION_PROVENANCE_SCHEMA_VERSION:
+    summary_schema_version = summary.get("schema_version")
+    if summary_schema_version not in {
+        LEGACY_ACQUISITION_PROVENANCE_SCHEMA_VERSION,
+        ACQUISITION_PROVENANCE_SCHEMA_VERSION,
+    }:
         raise ValueError("unsupported acquisition summary schema")
     if summary.get("source_snapshot_sha256") != source_snapshot_sha256:
         raise ValueError("acquisition summary source snapshot hash mismatch")
@@ -299,6 +348,13 @@ def _load_acquisitions(
     if summary.get("access_profile") != "public_unauthenticated_only":
         raise ValueError("acquisition summary access profile mismatch")
     code_provenance = code_provenance_from_payload(summary.get("code_provenance"))
+    if code_provenance.schema_version != summary_schema_version:
+        raise ValueError("acquisition summary and provenance schema versions differ")
+    if (
+        summary_schema_version == LEGACY_ACQUISITION_PROVENANCE_SCHEMA_VERSION
+        and code_provenance.executing_repository_role != PRIVATE_RESEARCH_WORKSPACE_ROLE
+    ):
+        raise ValueError("legacy acquisition is not a truthful private-workspace run")
     if code_provenance.generator_code_commit != acquisition_code_commit:
         raise ValueError("acquisition summary was not produced by the required code revision")
     if tuple(item.path for item in code_provenance.generator_source_files) != tuple(
@@ -331,13 +387,11 @@ def _load_acquisitions(
         expected_hash = reference.get("manifest_sha256")
         if not isinstance(relative, str) or not isinstance(expected_hash, str):
             raise ValueError(f"invalid acquisition manifest reference at {index}")
-        manifest_path = contained_evidence_path(
-            cache_root, cache_root / relative, expected="file"
-        )
+        manifest_path = contained_evidence_path(cache_root, cache_root / relative, expected="file")
         if sha256_file(manifest_path) != expected_hash:
             raise ValueError(f"acquisition manifest hash mismatch: {relative}")
         manifest = _read_json(manifest_path)
-        if manifest.get("schema_version") != ACQUISITION_PROVENANCE_SCHEMA_VERSION:
+        if manifest.get("schema_version") != summary_schema_version:
             raise ValueError(f"unsupported acquisition manifest schema: {relative}")
         if manifest.get("source_snapshot_sha256") != source_snapshot_sha256:
             raise ValueError(f"manifest source hash mismatch: {relative}")
@@ -468,7 +522,7 @@ def _load_registry_ecosystems(path: Path) -> dict[str, frozenset[str]]:
     return result
 
 
-def _apply_workflow_changes(present: set[str], changes: tuple[Any, ...]) -> None:
+def _apply_workflow_changes(present: set[str], changes: tuple[PathChange, ...]) -> None:
     for change in changes:
         if change.status.startswith(("R", "C")):
             source, destination = change.paths
@@ -484,6 +538,18 @@ def _apply_workflow_changes(present: set[str], changes: tuple[Any, ...]) -> None
             present.discard(path)
         else:
             present.add(path)
+
+
+def _invalidated_workflow_paths(change: PathChange) -> tuple[str, ...]:
+    """Return paths whose tree object may change for one name-status record."""
+
+    if change.status.startswith("R"):
+        candidates = change.paths
+    elif change.status.startswith("C"):
+        candidates = (change.paths[1],)
+    else:
+        candidates = change.paths
+    return tuple(path for path in candidates if _WORKFLOW_PATH.fullmatch(path))
 
 
 def _mapping(value: object) -> dict[str, Any]:
@@ -567,12 +633,51 @@ def _positive_cli_targets(text: str, registry_path: Path) -> tuple[TargetedCliEv
     )
 
 
-def scan_workflow_history(
+def _parse_workflow_blob(
+    blob: GitBlobObject,
+    *,
+    registry_path: Path,
+    parse_cache: OrderedDict[str, WorkflowBlobParse],
+) -> WorkflowBlobParse:
+    """Decode and qualify a blob through a bounded content-addressed cache."""
+
+    cached = parse_cache.pop(blob.object_id, None)
+    if cached is not None:
+        parse_cache[blob.object_id] = cached
+        return cached
+    try:
+        text = blob.content.decode("utf-8")
+    except UnicodeDecodeError as error:
+        parsed = WorkflowBlobParse(
+            object_id=blob.object_id,
+            decision=None,
+            requirements=(),
+            targeted_cli_evidence=(),
+            error=str(error),
+        )
+    else:
+        decision = qualify_workflow_text(text, registry_path)
+        parsed = WorkflowBlobParse(
+            object_id=blob.object_id,
+            decision=decision,
+            requirements=detect_checkout_resolution_requirements(text),
+            targeted_cli_evidence=_positive_cli_targets(text, registry_path),
+            error=None,
+        )
+    parse_cache[blob.object_id] = parsed
+    while len(parse_cache) > _WORKFLOW_PARSE_CACHE_MAX_ENTRIES:
+        parse_cache.popitem(last=False)
+    return parsed
+
+
+def _scan_workflow_history(
     history: FirstParentHistory,
     *,
     registry_path: Path,
+    blob_reader: GitBlobBatchReader,
+    workflow_changes: dict[str, tuple[PathChange, ...]],
 ) -> WorkflowScan:
-    """Scan all material historical workflow states, including deleted paths."""
+    """Scan workflow states with unchanged-path and blob-OID carry-forward."""
 
     if not history.complete:
         return WorkflowScan(
@@ -584,33 +689,21 @@ def scan_workflow_history(
             0,
             (),
         )
-    try:
-        changes = path_changes_by_commit(
-            history,
-            pathspecs=(
-                ":(glob).github/workflows/*.yml",
-                ":(glob).github/workflows/*.yaml",
-            ),
-        )
-    except GitCommandError as error:
-        return WorkflowScan(
-            MeasurementState.INDETERMINATE,
-            "WORKFLOW_HISTORY_ENUMERATION_FAILED",
-            (),
-            ((0, str(error)),),
-            0,
-            0,
-            (),
-        )
     present: set[str] = set()
+    current: dict[str, WorkflowBlobParse] = {}
     observations: list[WorkflowObservation] = []
     unresolved: list[tuple[int, str]] = []
     examined: set[str] = set()
+    parse_cache: OrderedDict[str, WorkflowBlobParse] = OrderedDict()
     material_count = 0
     revision_count = 0
     for state in history.states:
-        state_changes = changes.get(state.sha, ())
-        _apply_workflow_changes(present, state_changes)
+        state_changes = workflow_changes.get(state.sha, ())
+        for change in state_changes:
+            change_paths = set(_invalidated_workflow_paths(change))
+            _apply_workflow_changes(present, (change,))
+            for path in change_paths:
+                current.pop(path, None)
         material = bool(state_changes) or state.ordinal in {0, len(history.states) - 1}
         if not material:
             continue
@@ -618,17 +711,33 @@ def scan_workflow_history(
         revision_count += len(state_changes)
         for path in sorted(present):
             examined.add(path)
-            try:
-                text = read_blob(history, state.sha, path).decode("utf-8")
-            except (GitCommandError, UnicodeDecodeError) as error:
-                unresolved.append((state.ordinal, f"WORKFLOW_BLOB_UNREADABLE:{path}:{error}"))
+            parsed = current.get(path)
+            if parsed is None:
+                try:
+                    parsed = _parse_workflow_blob(
+                        blob_reader.read_object(state.sha, path),
+                        registry_path=registry_path,
+                        parse_cache=parse_cache,
+                    )
+                except GitCommandError as error:
+                    unresolved.append((state.ordinal, f"WORKFLOW_BLOB_UNREADABLE:{path}:{error}"))
+                    continue
+                current[path] = parsed
+            if parsed.error is not None:
+                unresolved.append(
+                    (state.ordinal, f"WORKFLOW_BLOB_UNREADABLE:{path}:{parsed.error}")
+                )
                 continue
-            decision = qualify_workflow_text(text, registry_path)
-            requirements = detect_checkout_resolution_requirements(text)
+            decision = parsed.decision
+            if decision is None:
+                unresolved.append((state.ordinal, f"WORKFLOW_BLOB_UNREADABLE:{path}"))
+                continue
             unresolved.extend(
                 (state.ordinal, f"STATIC_CONTEXT_UNAVAILABLE:{path}:{requirement}")
-                for requirement in requirements
+                for requirement in parsed.requirements
             )
+            if decision.decision is Decision.INDETERMINATE:
+                unresolved.append((state.ordinal, f"{decision.reason_code}:{path}"))
             if decision.decision is Decision.POSITIVE:
                 positive = tuple(
                     evidence
@@ -640,12 +749,9 @@ def scan_workflow_history(
                         state,
                         path,
                         positive,
-                        _positive_cli_targets(text, registry_path),
+                        parsed.targeted_cli_evidence,
                     )
                 )
-            else:
-                if decision.decision is Decision.INDETERMINATE:
-                    unresolved.append((state.ordinal, f"{decision.reason_code}:{path}"))
     observations.sort(key=lambda item: (item.state.ordinal, item.path))
     unresolved = sorted(set(unresolved))
     if observations:
@@ -666,6 +772,48 @@ def scan_workflow_history(
         revision_count,
         tuple(sorted(examined)),
     )
+
+
+def scan_workflow_history(
+    history: FirstParentHistory,
+    *,
+    registry_path: Path,
+    blob_reader: GitBlobBatchReader | None = None,
+) -> WorkflowScan:
+    """Scan all material historical workflow states, including deleted paths."""
+
+    try:
+        workflow_changes = path_changes_by_commit(
+            history,
+            pathspecs=(
+                ":(glob).github/workflows/*.yml",
+                ":(glob).github/workflows/*.yaml",
+            ),
+        )
+    except GitCommandError as error:
+        return WorkflowScan(
+            MeasurementState.INDETERMINATE,
+            "WORKFLOW_HISTORY_ENUMERATION_FAILED",
+            (),
+            ((0, str(error)),),
+            0,
+            0,
+            (),
+        )
+    if blob_reader is not None:
+        return _scan_workflow_history(
+            history,
+            registry_path=registry_path,
+            blob_reader=blob_reader,
+            workflow_changes=workflow_changes,
+        )
+    with GitBlobBatchReader(history.repository) as reader:
+        return _scan_workflow_history(
+            history,
+            registry_path=registry_path,
+            blob_reader=reader,
+            workflow_changes=workflow_changes,
+        )
 
 
 def _evidence_json(observation: WorkflowObservation | None) -> str:
@@ -730,6 +878,7 @@ def _first_relevant_for_ecosystem(
     generator_ecosystems: dict[str, frozenset[str]],
     project_history: ProjectHistory,
     registry_path: Path,
+    blob_reader: GitBlobBatchReader,
 ) -> tuple[RelevantWorkflowObservation | None, tuple[str, ...]]:
     """Link the same applicable CLI leaf to a manifest in its exact tree state."""
 
@@ -742,7 +891,28 @@ def _first_relevant_for_ecosystem(
         {tree.state.ordinal: tree.state for tree in project_history.tree_states}
     )
     errors: list[str] = []
-    for _ordinal, state in sorted(candidate_states.items()):
+    try:
+        changes = path_changes_by_commit(
+            project_history.history,
+            pathspecs=(
+                ":(glob).github/workflows/*.yml",
+                ":(glob).github/workflows/*.yaml",
+            ),
+        )
+    except GitCommandError as error:
+        return None, (f"WORKFLOW_HISTORY_ENUMERATION_FAILED:{error}",)
+    present_workflows: set[str] = set()
+    content_by_path: dict[str, WorkflowBlobParse] = {}
+    parse_cache: OrderedDict[str, WorkflowBlobParse] = OrderedDict()
+    for state in project_history.history.states:
+        state_changes = changes.get(state.sha, ())
+        for change in state_changes:
+            change_paths = set(_invalidated_workflow_paths(change))
+            _apply_workflow_changes(present_workflows, (change,))
+            for path in change_paths:
+                content_by_path.pop(path, None)
+        if state.ordinal not in candidate_states:
+            continue
         try:
             contemporaneous = set(
                 present_paths(
@@ -756,9 +926,7 @@ def _first_relevant_for_ecosystem(
             continue
         manifests_by_directory: dict[str, list[str]] = {}
         for path in contemporaneous:
-            if not project_history.spec.is_manifest(path) or project_history.spec.is_excluded(
-                path
-            ):
+            if not project_history.spec.is_manifest(path) or project_history.spec.is_excluded(path):
                 continue
             directory = (
                 "" if str(PurePosixPath(path).parent) == "." else str(PurePosixPath(path).parent)
@@ -766,27 +934,42 @@ def _first_relevant_for_ecosystem(
             manifests_by_directory.setdefault(directory, []).append(path)
         if not manifests_by_directory:
             continue
-        for workflow_path in sorted(contemporaneous.intersection(candidate_workflows)):
-            try:
-                text = read_blob(project_history.history, state.sha, workflow_path).decode(
-                    "utf-8"
+        workflows_at_state = contemporaneous.intersection(candidate_workflows).intersection(
+            present_workflows
+        )
+        for workflow_path in sorted(workflows_at_state):
+            parsed = content_by_path.get(workflow_path)
+            if parsed is None:
+                try:
+                    parsed = _parse_workflow_blob(
+                        blob_reader.read_object(state.sha, workflow_path),
+                        registry_path=registry_path,
+                        parse_cache=parse_cache,
+                    )
+                except GitCommandError as error:
+                    errors.append(f"{state.sha}:WORKFLOW_BLOB_UNREADABLE:{workflow_path}:{error}")
+                    continue
+                content_by_path[workflow_path] = parsed
+            if parsed.error is not None:
+                errors.append(
+                    f"{state.sha}:WORKFLOW_BLOB_UNREADABLE:{workflow_path}:{parsed.error}"
                 )
-            except (GitCommandError, UnicodeDecodeError) as error:
-                errors.append(f"{state.sha}:WORKFLOW_BLOB_UNREADABLE:{workflow_path}:{error}")
                 continue
-            decision = qualify_workflow_text(text, registry_path)
+            decision = parsed.decision
+            if decision is None:
+                errors.append(f"{state.sha}:WORKFLOW_BLOB_UNREADABLE:{workflow_path}")
+                continue
             if decision.decision is not Decision.POSITIVE:
                 continue
             evidence = tuple(
                 item for item in decision.evidence if item.decision is Decision.POSITIVE
             )
-            targets = _positive_cli_targets(text, registry_path)
+            targets = parsed.targeted_cli_evidence
             applicable_targets = tuple(
                 target
                 for target in targets
                 if target.evidence.generator_id is not None
-                and ecosystem
-                in generator_ecosystems.get(target.evidence.generator_id, frozenset())
+                and ecosystem in generator_ecosystems.get(target.evidence.generator_id, frozenset())
             )
             bound = tuple(
                 sorted(
@@ -922,7 +1105,7 @@ def _methodology_windows(path: Path) -> tuple[int, ...]:
     return tuple(sorted(set(raw)))
 
 
-def measure_population(
+def _measure_population(
     *,
     repository_snapshot: Path,
     acquisition_summary: Path,
@@ -933,6 +1116,7 @@ def measure_population(
     run_id: str,
     code_commit: str,
     acquisition_code_commit: str,
+    reader_lease: _ReaderLease,
 ) -> PopulationOutputs:
     """Measure pinned histories and write deterministic, provenance-rich ledgers."""
 
@@ -966,6 +1150,7 @@ def measure_population(
     for snapshot in snapshots:
         acquisition = acquisitions.get((snapshot.github_node_id, snapshot.pinned_default_tip_sha))
         history: FirstParentHistory | None = None
+        blob_reader: GitBlobBatchReader | None = None
         if acquisition is None:
             acquisition_state = "MISSING"
             acquisition_reason = "ACQUISITION_MANIFEST_MISSING"
@@ -1008,10 +1193,15 @@ def measure_population(
         else:
             acquisition_state = "COMPLETE"
             acquisition_reason = None
+            blob_reader = reader_lease.open(acquisition.repository_path)
             history = scan_first_parent_history(
                 acquisition.repository_path, snapshot.pinned_default_tip_sha
             )
-            scan = scan_workflow_history(history, registry_path=registry_path)
+            scan = scan_workflow_history(
+                history,
+                registry_path=registry_path,
+                blob_reader=blob_reader,
+            )
         acquisition_counts[acquisition_state] += 1
         earliest = scan.earliest_observation
         workflow_rows.append(
@@ -1079,9 +1269,12 @@ def measure_population(
                     }
                     row.update(_not_measured_pair_fields(incomplete_reason, indeterminate=True))
                     pair_rows.append(row)
+            if blob_reader is not None:
+                reader_lease.release(blob_reader)
             continue
+        assert blob_reader is not None
         for ecosystem, spec in sorted(specs.items()):
-            project = scan_project_history(history, spec)
+            project = scan_project_history(history, spec, blob_reader=blob_reader)
             manifests = _all_manifest_paths(project)
             repository_observation = _first_for_ecosystem(scan, ecosystem, generator_ecosystems)
             relevant, relevance_errors = _first_relevant_for_ecosystem(
@@ -1090,6 +1283,7 @@ def measure_population(
                 generator_ecosystems,
                 project,
                 registry_path,
+                blob_reader,
             )
             observation = relevant.observation if relevant is not None else None
             unresolved_before = observation is not None and _has_unresolved_before(
@@ -1138,9 +1332,7 @@ def measure_population(
                     "ecosystem_reason_code": ecosystem_reason,
                     "manifest_paths_json": _json(manifests),
                     "project_history_complete": project.complete and not relevance_errors,
-                    "project_history_errors_json": _json(
-                        (*project.errors, *relevance_errors)
-                    ),
+                    "project_history_errors_json": _json((*project.errors, *relevance_errors)),
                     "project_material_state_count": len(project.tree_states),
                     "workflow_classification": workflow_state.value,
                     "workflow_reason_code": workflow_reason,
@@ -1255,6 +1447,8 @@ def measure_population(
                         }
                     )
                 pair_rows.append(common)
+
+        reader_lease.release(blob_reader)
 
     workflow_rows.sort(
         key=lambda row: (str(row["github_node_id"]), str(row["pinned_default_tip_sha"]))
@@ -1408,3 +1602,32 @@ def measure_population(
         manifest_path,
         output_hashes,
     )
+
+
+def measure_population(
+    *,
+    repository_snapshot: Path,
+    acquisition_summary: Path,
+    cache_root: Path,
+    methodology_path: Path,
+    registry_path: Path,
+    output_directory: Path,
+    run_id: str,
+    code_commit: str,
+    acquisition_code_commit: str,
+) -> PopulationOutputs:
+    """Measure pinned histories and deterministically close every Git reader."""
+
+    with _ReaderLease() as reader_lease:
+        return _measure_population(
+            repository_snapshot=repository_snapshot,
+            acquisition_summary=acquisition_summary,
+            cache_root=cache_root,
+            methodology_path=methodology_path,
+            registry_path=registry_path,
+            output_directory=output_directory,
+            run_id=run_id,
+            code_commit=code_commit,
+            acquisition_code_commit=acquisition_code_commit,
+            reader_lease=reader_lease,
+        )

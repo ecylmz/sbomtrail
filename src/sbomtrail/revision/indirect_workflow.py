@@ -40,6 +40,7 @@ class InvocationNodeKind(StrEnum):
     JUST_TARGET = "just_target"
     TASK_TARGET = "task_target"
     EXTERNAL_WORKFLOW = "external_workflow"
+    EXTERNAL_ACTION = "external_action"
 
 
 @dataclass(frozen=True)
@@ -314,6 +315,36 @@ class StaticWorkflowResolver:
             len(state.visited),
         )
 
+    def resolve_composite(self, checkout: Path, action_path: str) -> IndirectWorkflowDecision:
+        """Resolve one pinned root or nested composite-action definition."""
+        checkout = checkout.resolve()
+        state = _ResolutionState([], [], set())
+        node = InvocationNode(InvocationNodeKind.COMPOSITE_ACTION, action_path)
+        self._resolve_composite(checkout, action_path, (node,), state)
+        if state.chains:
+            return IndirectWorkflowDecision(
+                Decision.POSITIVE,
+                "QUALIFYING_COMPOSITE_INVOCATION_CHAIN",
+                tuple(state.chains),
+                tuple(sorted(set(state.unresolved))),
+                len(state.visited),
+            )
+        if state.unresolved:
+            return IndirectWorkflowDecision(
+                Decision.INDETERMINATE,
+                "UNRESOLVED_COMPOSITE_INVOCATION_CHAIN",
+                (),
+                tuple(sorted(set(state.unresolved))),
+                len(state.visited),
+            )
+        return IndirectWorkflowDecision(
+            Decision.NEGATIVE,
+            "COMPLETE_COMPOSITE_GRAPH_WITHOUT_GENERATOR_LEAF",
+            (),
+            (),
+            len(state.visited),
+        )
+
     def _enter(
         self,
         checkout: Path,
@@ -427,6 +458,71 @@ class StaticWorkflowResolver:
             state.chains.append(InvocationChain(chain, evidence))
         elif evidence.decision is Decision.INDETERMINATE:
             state.unresolved.append(f"ACTION_REFERENCE:{uses}")
+        else:
+            self._resolve_external_composite(uses, chain, state)
+
+    def _resolve_external_composite(
+        self,
+        uses: str,
+        chain: tuple[InvocationNode, ...],
+        state: _ResolutionState,
+    ) -> None:
+        """Resolve an otherwise-unknown external action as pinned composite content.
+
+        Known direct generator actions remain governed by ``qualify_action``.  An
+        arbitrary external action is never assumed to be composite: the external
+        loader must return an exact-SHA checkout and that checkout must contain a
+        qualifying ``action.yml`` or ``action.yaml`` at the requested directory.
+        """
+        coordinate, separator, revision = uses.rpartition("@")
+        parts = coordinate.split("/")
+        if not separator or len(parts) < 2 or any(not part for part in parts):
+            state.unresolved.append(f"EXTERNAL_ACTION_INVALID:{uses}")
+            return
+        if "${{" in revision or not revision.strip():
+            state.unresolved.append(f"EXTERNAL_ACTION_DYNAMIC_REF:{uses}")
+            return
+        if self.external_loader is None:
+            state.unresolved.append(f"EXTERNAL_ACTION_CALLBACK_MISSING:{uses}")
+            return
+        repository = "/".join(parts[:2])
+        action_directory = "/".join(parts[2:])
+        source = self.external_loader(repository, action_directory, revision)
+        if source is None or not _EXACT_SHA.fullmatch(source.pinned_sha):
+            state.unresolved.append(f"EXTERNAL_ACTION_UNAVAILABLE:{uses}")
+            return
+        if _EXACT_SHA.fullmatch(revision) and source.pinned_sha.lower() != revision.lower():
+            state.unresolved.append(f"EXTERNAL_ACTION_SHA_MISMATCH:{uses}")
+            return
+        directory = _safe_path(source.checkout.resolve(), source.workflow_path)
+        if directory is None:
+            state.unresolved.append(f"EXTERNAL_ACTION_PATH_ESCAPE:{uses}")
+            return
+        action_file = next(
+            (
+                candidate
+                for candidate in (directory / "action.yml", directory / "action.yaml")
+                if candidate.is_file()
+            ),
+            None,
+        )
+        if action_file is None:
+            state.unresolved.append(f"EXTERNAL_ACTION_DEFINITION_UNAVAILABLE:{uses}")
+            return
+        artifact = f"/{source.workflow_path}" if source.workflow_path else ""
+        locator = f"{repository}{artifact}@{source.pinned_sha.lower()}"
+        node = InvocationNode(InvocationNodeKind.EXTERNAL_ACTION, locator)
+        external_chain = (*chain, node)
+        if not self._enter(source.checkout.resolve(), node, external_chain, state):
+            return
+        composite_locator = _relative_locator(source.checkout.resolve(), action_file)
+        composite_node = InvocationNode(InvocationNodeKind.COMPOSITE_ACTION, composite_locator)
+        self._resolve_composite(
+            source.checkout.resolve(),
+            composite_locator,
+            (*external_chain, composite_node),
+            state,
+        )
 
     def _resolve_external_workflow(
         self,
