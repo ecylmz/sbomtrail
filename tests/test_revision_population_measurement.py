@@ -16,9 +16,7 @@ from sbomtrail.revision.population_measurement import measure_population
 from sbomtrail.revision.repository_acquisition import (
     ACQUISITION_PROVENANCE_SCHEMA_VERSION,
     ACQUISITION_SOURCE_BUNDLE_PATHS,
-    GENERATOR_REPOSITORY_ROLE,
-    PUBLIC_MIRROR_REPOSITORY_ROLE,
-    PUBLIC_MIRROR_REVISION_STATUS,
+    PRIVATE_RESEARCH_WORKSPACE_ROLE,
     CodeProvenance,
     SourceFileHash,
 )
@@ -39,13 +37,13 @@ def _code_provenance() -> CodeProvenance:
         (json.dumps(bundle_payload, sort_keys=True, separators=(",", ":")) + "\n").encode()
     ).hexdigest()
     return CodeProvenance(
-        GENERATOR_REPOSITORY_ROLE,
-        ACQUISITION_COMMIT,
-        files,
-        bundle,
-        PUBLIC_MIRROR_REPOSITORY_ROLE,
-        None,
-        PUBLIC_MIRROR_REVISION_STATUS,
+        schema_version=ACQUISITION_PROVENANCE_SCHEMA_VERSION,
+        executing_repository_role=PRIVATE_RESEARCH_WORKSPACE_ROLE,
+        executing_commit=ACQUISITION_COMMIT,
+        executed_source_files=files,
+        executed_source_bundle_sha256=bundle,
+        private_origin_commit=ACQUISITION_COMMIT,
+        public_mirror_commit=None,
     )
 
 

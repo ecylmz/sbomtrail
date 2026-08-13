@@ -12,6 +12,7 @@ import polars as pl
 from sbomtrail.io import sha256_file
 from sbomtrail.revision.repository_acquisition import (
     ACQUISITION_SOURCE_BUNDLE_PATHS,
+    PUBLIC_MIRROR_REPOSITORY_ROLE,
     RepositoryAcquisitionRequest,
     acquire_repository,
     capture_code_provenance,
@@ -46,6 +47,10 @@ def parse_args() -> argparse.Namespace:
         default=Path("data/cache/git/revision-v1"),
     )
     parser.add_argument("--run-id", required=True)
+    parser.add_argument(
+        "--private-origin-commit",
+        help="Optional external private-workspace origin; never verified in this public checkout.",
+    )
     parser.add_argument("--execute", action="store_true")
     return parser.parse_args()
 
@@ -88,7 +93,12 @@ def main() -> int:
     if methodology != expected_methodology:
         raise SystemExit("--methodology must be the frozen repository config path")
     contract = load_local_git_contract(methodology)
-    code_provenance = capture_code_provenance(repository_root, ACQUISITION_SOURCE_BUNDLE_PATHS)
+    code_provenance = capture_code_provenance(
+        repository_root,
+        ACQUISITION_SOURCE_BUNDLE_PATHS,
+        executing_repository_role=PUBLIC_MIRROR_REPOSITORY_ROLE,
+        private_origin_commit=args.private_origin_commit,
+    )
     requests = _load_requests(args.repository_snapshot)
     source_sha = sha256_file(args.repository_snapshot)
     if not args.execute:

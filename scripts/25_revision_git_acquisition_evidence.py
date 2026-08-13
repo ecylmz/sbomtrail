@@ -9,6 +9,7 @@ from pathlib import Path
 from sbomtrail.revision.acquisition_evidence import materialize_acquisition_evidence
 from sbomtrail.revision.repository_acquisition import (
     PUBLIC_MATERIALIZER_SOURCE_BUNDLE_PATHS,
+    PUBLIC_MIRROR_REPOSITORY_ROLE,
     capture_code_provenance,
     contained_evidence_path,
     validate_run_id,
@@ -34,6 +35,13 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument("--run-id", required=True)
     parser.add_argument(
+        "--public-mirror-commit",
+        help=(
+            "Existing public commit whose acquisition bundle equals an external private run; "
+            "required only for cross-repository bridging."
+        ),
+    )
+    parser.add_argument(
         "--output",
         type=Path,
         default=Path("data/processed/revision_v1/git-acquisition-evidence"),
@@ -53,7 +61,9 @@ def main() -> int:
     if methodology != expected_methodology:
         raise SystemExit("--methodology must be the frozen repository config path")
     materializer_provenance = capture_code_provenance(
-        repository_root, PUBLIC_MATERIALIZER_SOURCE_BUNDLE_PATHS
+        repository_root,
+        PUBLIC_MATERIALIZER_SOURCE_BUNDLE_PATHS,
+        executing_repository_role=PUBLIC_MIRROR_REPOSITORY_ROLE,
     )
     summary_path = args.cache_root / "runs" / args.run_id / "summary.json"
     hashes = materialize_acquisition_evidence(
@@ -62,8 +72,9 @@ def main() -> int:
         cache_root=args.cache_root,
         summary_path=summary_path,
         output_directory=args.output,
-        generator_repository_root=repository_root,
-        materializer_code_provenance=materializer_provenance,
+        public_repository_root=repository_root,
+        public_materializer_code_provenance=materializer_provenance,
+        public_mirror_commit=args.public_mirror_commit,
     )
     print(json.dumps(hashes, indent=2, sort_keys=True))
     return 0

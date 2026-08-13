@@ -91,10 +91,19 @@ The public snapshot input is
 `data/evidence/revision_v1/repositories/repository_snapshot.parquet`; the
 corresponding main-workspace default is under `data/processed/`.
 
-To execute the append-only acquisition, add `--execute` to
-`scripts/22_revision_git_acquisition.py`. It accepts only the frozen public,
-credentials-free transport profile; private repositories cannot silently
-expand the source universe.
+Execute the append-only acquisition from this public checkout with the released
+snapshot and an explicit run ID:
+
+```bash
+RUN_ID=revision-v1-public-v3 make execute-git-acquisition
+```
+
+The target invokes `scripts/22_revision_git_acquisition.py --execute` with
+`data/evidence/revision_v1/repositories/repository_snapshot.parquet`. It accepts
+only the frozen public, credentials-free transport profile; private repositories
+cannot silently expand the source universe. Schema-v3 provenance records the
+actual public mirror commit as executor. An optional private-origin commit is
+external historical metadata and is never claimed to exist in the public clone.
 Each cache is keyed by GitHub node ID, fetches the exact pinned tip into a
 private ref without a depth limit, verifies the complete tip ancestry and Git
 connectivity, and records immutable manifests/checkpoints. Missing objects,
@@ -108,6 +117,21 @@ and materialize minimized public evidence with:
 ```bash
 RUN_ID=revision-v1-public-v3 make git-acquisition-evidence
 ```
+
+For a run generated in the private research workspace, name the existing public
+commit whose complete acquisition bundle is byte-identical to the private
+bundle:
+
+```bash
+RUN_ID=revision-v1-private-v5 \
+PUBLIC_MIRROR_COMMIT=40_HEX_PUBLIC_BUNDLE_COMMIT \
+make git-acquisition-evidence-bridge
+```
+
+The bridge verifies that public commit and every allowlisted path/hash locally.
+It retains the private commit as external historical metadata and does not claim
+that the private object exists in the public Git graph. The validator's current
+public commit is recorded separately from the mirrored bundle commit.
 
 This step rejects partial or mixed runs, pre-provenance runs without a 40-hex
 code commit and authenticated source bundle, and non-public transport. The

@@ -29,10 +29,13 @@ from sbomtrail.io import sha256_file
 _SHA1 = re.compile(r"[0-9a-f]{40}\Z")
 _SHA256 = re.compile(r"[0-9a-f]{64}\Z")
 _SAFE_RUN_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}\Z")
-ACQUISITION_PROVENANCE_SCHEMA_VERSION = 2
-GENERATOR_REPOSITORY_ROLE = "private_research_workspace"
+ACQUISITION_PROVENANCE_SCHEMA_VERSION = 3
+LEGACY_ACQUISITION_PROVENANCE_SCHEMA_VERSION = 2
+PRIVATE_RESEARCH_WORKSPACE_ROLE = "private_research_workspace"
 PUBLIC_MIRROR_REPOSITORY_ROLE = "publication_reproduction_mirror"
-PUBLIC_MIRROR_REVISION_STATUS = "NOT_YET_MATERIALIZED"
+EXECUTING_REPOSITORY_ROLES = frozenset(
+    {PRIVATE_RESEARCH_WORKSPACE_ROLE, PUBLIC_MIRROR_REPOSITORY_ROLE}
+)
 ACQUISITION_SOURCE_BUNDLE_PATHS = (
     "configs/revision_v1/methodology.yaml",
     "scripts/22_revision_git_acquisition.py",
@@ -119,26 +122,64 @@ class SourceFileHash:
 class CodeProvenance:
     """Exact clean source/config bundle executed by one repository role."""
 
-    generator_repository_role: str
-    generator_code_commit: str
-    generator_source_files: tuple[SourceFileHash, ...]
-    generator_source_bundle_sha256: str
-    public_mirror_repository_role: str
-    public_mirror_revision: str | None
-    public_mirror_revision_status: str
+    schema_version: int
+    executing_repository_role: str
+    executing_commit: str
+    executed_source_files: tuple[SourceFileHash, ...]
+    executed_source_bundle_sha256: str
+    private_origin_commit: str | None
+    public_mirror_commit: str | None
 
     def payload(self) -> dict[str, object]:
+        if self.schema_version == LEGACY_ACQUISITION_PROVENANCE_SCHEMA_VERSION:
+            return {
+                "generator_repository_role": PRIVATE_RESEARCH_WORKSPACE_ROLE,
+                "generator_code_commit": self.executing_commit,
+                "generator_source_files_sha256": {
+                    item.path: item.sha256 for item in self.executed_source_files
+                },
+                "generator_source_bundle_sha256": self.executed_source_bundle_sha256,
+                "public_mirror_repository_role": PUBLIC_MIRROR_REPOSITORY_ROLE,
+                "public_mirror_revision": None,
+                "public_mirror_revision_status": "NOT_YET_MATERIALIZED",
+            }
         return {
-            "generator_repository_role": self.generator_repository_role,
-            "generator_code_commit": self.generator_code_commit,
-            "generator_source_files_sha256": {
-                item.path: item.sha256 for item in self.generator_source_files
+            "schema_version": self.schema_version,
+            "executing_repository_role": self.executing_repository_role,
+            "executing_commit": self.executing_commit,
+            "executed_source_files_sha256": {
+                item.path: item.sha256 for item in self.executed_source_files
             },
-            "generator_source_bundle_sha256": self.generator_source_bundle_sha256,
-            "public_mirror_repository_role": self.public_mirror_repository_role,
-            "public_mirror_revision": self.public_mirror_revision,
-            "public_mirror_revision_status": self.public_mirror_revision_status,
+            "executed_source_bundle_sha256": self.executed_source_bundle_sha256,
+            "private_origin_commit": self.private_origin_commit,
+            "private_origin_commit_status": (
+                "EXTERNAL_METADATA_NOT_LOCALLY_VERIFIED"
+                if self.private_origin_commit is not None
+                and self.executing_repository_role == PUBLIC_MIRROR_REPOSITORY_ROLE
+                else "LOCAL_EXECUTING_COMMIT"
+                if self.private_origin_commit is not None
+                else "NOT_RECORDED"
+            ),
+            "public_mirror_commit": self.public_mirror_commit,
         }
+
+    # Compatibility aliases keep outcome-free population measurement readable
+    # while its persisted schema migrates separately from this provenance fix.
+    @property
+    def generator_repository_role(self) -> str:
+        return self.executing_repository_role
+
+    @property
+    def generator_code_commit(self) -> str:
+        return self.executing_commit
+
+    @property
+    def generator_source_files(self) -> tuple[SourceFileHash, ...]:
+        return self.executed_source_files
+
+    @property
+    def generator_source_bundle_sha256(self) -> str:
+        return self.executed_source_bundle_sha256
 
 
 @dataclass(frozen=True)
@@ -274,11 +315,18 @@ def capture_code_provenance(
     repository_root: Path,
     relative_paths: Sequence[str],
     *,
+    executing_repository_role: str,
+    private_origin_commit: str | None = None,
     code_commit: str | None = None,
     runner: GitRunner | None = None,
 ) -> CodeProvenance:
-    """Bind an executed allowlisted bundle to an existing clean generator commit."""
+    """Bind an executed allowlisted bundle to its actual clean repository commit."""
 
+    if executing_repository_role not in EXECUTING_REPOSITORY_ROLES:
+        raise CodeProvenanceError(
+            CodeProvenanceFailure.INVALID_SOURCE_PATH,
+            f"unsupported executing repository role: {executing_repository_role}",
+        )
     runner = runner or GitRunner()
     root = contained_evidence_path(repository_root, repository_root, expected="directory")
     if code_commit is None:
@@ -344,25 +392,43 @@ def capture_code_provenance(
         if hashlib.sha256(committed).hexdigest() != item.sha256:
             raise CodeProvenanceError(CodeProvenanceFailure.SOURCE_HASH_MISMATCH, item.path)
     ordered = tuple(sorted(source_hashes, key=lambda item: item.path))
+    if private_origin_commit is not None:
+        try:
+            validate_git_sha1(private_origin_commit, field="private_origin_commit")
+        except ValueError as error:
+            raise CodeProvenanceError(CodeProvenanceFailure.INVALID_COMMIT, str(error)) from error
+    if executing_repository_role == PRIVATE_RESEARCH_WORKSPACE_ROLE:
+        if private_origin_commit not in {None, code_commit}:
+            raise CodeProvenanceError(
+                CodeProvenanceFailure.INVALID_COMMIT,
+                "private execution origin must equal its executing commit",
+            )
+        private_origin_commit = code_commit
+        public_mirror_commit = None
+    else:
+        public_mirror_commit = code_commit
     return CodeProvenance(
-        generator_repository_role=GENERATOR_REPOSITORY_ROLE,
-        generator_code_commit=code_commit,
-        generator_source_files=ordered,
-        generator_source_bundle_sha256=_source_bundle_sha(ordered),
-        public_mirror_repository_role=PUBLIC_MIRROR_REPOSITORY_ROLE,
-        public_mirror_revision=None,
-        public_mirror_revision_status=PUBLIC_MIRROR_REVISION_STATUS,
+        schema_version=ACQUISITION_PROVENANCE_SCHEMA_VERSION,
+        executing_repository_role=executing_repository_role,
+        executing_commit=code_commit,
+        executed_source_files=ordered,
+        executed_source_bundle_sha256=_source_bundle_sha(ordered),
+        private_origin_commit=private_origin_commit,
+        public_mirror_commit=public_mirror_commit,
     )
 
 
 def code_provenance_from_payload(value: object) -> CodeProvenance:
-    """Parse a strict v2 provenance payload; older run schemas are not upgraded."""
+    """Parse truthful v3 provenance or a legacy private-workspace v2 record."""
 
     if not isinstance(value, dict):
         raise CodeProvenanceError(
             CodeProvenanceFailure.INVALID_SOURCE_PATH, "code_provenance is absent"
         )
-    files = value.get("generator_source_files_sha256")
+    is_legacy = "executing_repository_role" not in value
+    files_key = "generator_source_files_sha256" if is_legacy else "executed_source_files_sha256"
+    bundle_key = "generator_source_bundle_sha256" if is_legacy else "executed_source_bundle_sha256"
+    files = value.get(files_key)
     if not isinstance(files, dict) or not files:
         raise CodeProvenanceError(
             CodeProvenanceFailure.INVALID_SOURCE_PATH, "source file hashes are absent"
@@ -383,49 +449,95 @@ def code_provenance_from_payload(value: object) -> CodeProvenance:
                 CodeProvenanceFailure.SOURCE_HASH_MISMATCH, str(error)
             ) from error
         items.append(SourceFileHash(path, digest))
-    provenance = CodeProvenance(
-        generator_repository_role=str(value.get("generator_repository_role")),
-        generator_code_commit=str(value.get("generator_code_commit")),
-        generator_source_files=tuple(items),
-        generator_source_bundle_sha256=str(value.get("generator_source_bundle_sha256")),
-        public_mirror_repository_role=str(value.get("public_mirror_repository_role")),
-        public_mirror_revision=(
-            str(value["public_mirror_revision"])
-            if value.get("public_mirror_revision") is not None
+    private_origin_commit: str | None
+    public_mirror_commit: str | None
+    if is_legacy:
+        legacy_fields_valid = (
+            value.get("generator_repository_role") == PRIVATE_RESEARCH_WORKSPACE_ROLE
+            and value.get("public_mirror_repository_role") == PUBLIC_MIRROR_REPOSITORY_ROLE
+            and value.get("public_mirror_revision") is None
+            and value.get("public_mirror_revision_status") == "NOT_YET_MATERIALIZED"
+        )
+        if not legacy_fields_valid:
+            raise CodeProvenanceError(
+                CodeProvenanceFailure.INVALID_SOURCE_PATH,
+                "legacy provenance role or mirror fields are invalid",
+            )
+        executing_role = PRIVATE_RESEARCH_WORKSPACE_ROLE
+        executing_commit = str(value.get("generator_code_commit"))
+        private_origin_commit = executing_commit
+        public_mirror_commit = None
+        schema_version = LEGACY_ACQUISITION_PROVENANCE_SCHEMA_VERSION
+    else:
+        if value.get("schema_version") != ACQUISITION_PROVENANCE_SCHEMA_VERSION:
+            raise CodeProvenanceError(
+                CodeProvenanceFailure.INVALID_SOURCE_PATH,
+                "unsupported code provenance schema",
+            )
+        executing_role = str(value.get("executing_repository_role"))
+        executing_commit = str(value.get("executing_commit"))
+        private_origin_commit = (
+            str(value["private_origin_commit"])
+            if value.get("private_origin_commit") is not None
             else None
-        ),
-        public_mirror_revision_status=str(value.get("public_mirror_revision_status")),
+        )
+        public_mirror_commit = (
+            str(value["public_mirror_commit"])
+            if value.get("public_mirror_commit") is not None
+            else None
+        )
+        schema_version = ACQUISITION_PROVENANCE_SCHEMA_VERSION
+    provenance = CodeProvenance(
+        schema_version=schema_version,
+        executing_repository_role=executing_role,
+        executing_commit=executing_commit,
+        executed_source_files=tuple(items),
+        executed_source_bundle_sha256=str(value.get(bundle_key)),
+        private_origin_commit=private_origin_commit,
+        public_mirror_commit=public_mirror_commit,
     )
     try:
-        validate_git_sha1(provenance.generator_code_commit, field="generator_code_commit")
+        validate_git_sha1(provenance.executing_commit, field="executing_commit")
     except ValueError as error:
         raise CodeProvenanceError(CodeProvenanceFailure.INVALID_COMMIT, str(error)) from error
     try:
         validate_sha256(
-            provenance.generator_source_bundle_sha256,
-            field="generator_source_bundle_sha256",
+            provenance.executed_source_bundle_sha256,
+            field="executed_source_bundle_sha256",
         )
     except ValueError as error:
         raise CodeProvenanceError(CodeProvenanceFailure.SOURCE_HASH_MISMATCH, str(error)) from error
-    if provenance.generator_repository_role != GENERATOR_REPOSITORY_ROLE:
+    if provenance.executing_repository_role not in EXECUTING_REPOSITORY_ROLES:
         raise CodeProvenanceError(
-            CodeProvenanceFailure.INVALID_SOURCE_PATH, "generator repository role mismatch"
+            CodeProvenanceFailure.INVALID_SOURCE_PATH, "executing repository role mismatch"
         )
-    if provenance.public_mirror_repository_role != PUBLIC_MIRROR_REPOSITORY_ROLE:
-        raise CodeProvenanceError(
-            CodeProvenanceFailure.INVALID_SOURCE_PATH, "public mirror role mismatch"
-        )
-    if provenance.public_mirror_revision is not None:
+    for field, commit in (
+        ("private_origin_commit", provenance.private_origin_commit),
+        ("public_mirror_commit", provenance.public_mirror_commit),
+    ):
+        if commit is not None:
+            try:
+                validate_git_sha1(commit, field=field)
+            except ValueError as error:
+                raise CodeProvenanceError(
+                    CodeProvenanceFailure.INVALID_COMMIT, str(error)
+                ) from error
+    if provenance.executing_repository_role == PRIVATE_RESEARCH_WORKSPACE_ROLE:
+        if (
+            provenance.private_origin_commit != provenance.executing_commit
+            or provenance.public_mirror_commit is not None
+        ):
+            raise CodeProvenanceError(
+                CodeProvenanceFailure.INVALID_SOURCE_PATH,
+                "private execution provenance has inconsistent origin or mirror commits",
+            )
+    elif provenance.public_mirror_commit != provenance.executing_commit:
         raise CodeProvenanceError(
             CodeProvenanceFailure.INVALID_SOURCE_PATH,
-            "public mirror revision must not be inferred before materialization",
+            "public execution must identify its executing commit as the public mirror commit",
         )
-    if provenance.public_mirror_revision_status != PUBLIC_MIRROR_REVISION_STATUS:
-        raise CodeProvenanceError(
-            CodeProvenanceFailure.INVALID_SOURCE_PATH, "public mirror revision status mismatch"
-        )
-    if _source_bundle_sha(provenance.generator_source_files) != (
-        provenance.generator_source_bundle_sha256
+    if _source_bundle_sha(provenance.executed_source_files) != (
+        provenance.executed_source_bundle_sha256
     ):
         raise CodeProvenanceError(
             CodeProvenanceFailure.SOURCE_HASH_MISMATCH, "source bundle hash mismatch"
@@ -440,27 +552,27 @@ def verify_recorded_code_provenance(
     expected_paths: Sequence[str],
     runner: GitRunner | None = None,
 ) -> None:
-    """Verify recorded file hashes against their generator commit, not current files."""
+    """Verify recorded file hashes against their executing commit, not current files."""
 
     provenance = code_provenance_from_payload(provenance.payload())
     runner = runner or GitRunner()
     root = contained_evidence_path(repository_root, repository_root, expected="directory")
     expected = tuple(sorted(dict.fromkeys(expected_paths)))
-    if tuple(item.path for item in provenance.generator_source_files) != expected:
+    if tuple(item.path for item in provenance.executed_source_files) != expected:
         raise CodeProvenanceError(
             CodeProvenanceFailure.INVALID_SOURCE_PATH, "recorded source bundle path set mismatch"
         )
     try:
         runner.run(
-            ["cat-file", "-e", f"{provenance.generator_code_commit}^{{commit}}"],
+            ["cat-file", "-e", f"{provenance.executing_commit}^{{commit}}"],
             repository=root,
         )
     except GitCommandError as error:
         raise CodeProvenanceError(CodeProvenanceFailure.COMMIT_NOT_FOUND, str(error)) from error
-    for item in provenance.generator_source_files:
+    for item in provenance.executed_source_files:
         try:
             committed = runner.run(
-                ["show", f"{provenance.generator_code_commit}:{item.path}"], repository=root
+                ["show", f"{provenance.executing_commit}:{item.path}"], repository=root
             ).stdout.encode()
         except GitCommandError as error:
             raise CodeProvenanceError(

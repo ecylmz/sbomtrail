@@ -10,9 +10,9 @@ from pathlib import Path
 import pytest
 
 from sbomtrail.revision.repository_acquisition import (
-    GENERATOR_REPOSITORY_ROLE,
+    ACQUISITION_PROVENANCE_SCHEMA_VERSION,
+    PRIVATE_RESEARCH_WORKSPACE_ROLE,
     PUBLIC_MIRROR_REPOSITORY_ROLE,
-    PUBLIC_MIRROR_REVISION_STATUS,
     AcquisitionFailure,
     AcquisitionState,
     CodeProvenance,
@@ -38,13 +38,13 @@ def _provenance() -> CodeProvenance:
     files = (SourceFileHash("scientific.py", "b" * 64),)
     bundle = hashlib.sha256(b'{"scientific.py":"' + b"b" * 64 + b'"}\n').hexdigest()
     return CodeProvenance(
-        generator_repository_role=GENERATOR_REPOSITORY_ROLE,
-        generator_code_commit=CODE_COMMIT,
-        generator_source_files=files,
-        generator_source_bundle_sha256=bundle,
-        public_mirror_repository_role=PUBLIC_MIRROR_REPOSITORY_ROLE,
-        public_mirror_revision=None,
-        public_mirror_revision_status=PUBLIC_MIRROR_REVISION_STATUS,
+        schema_version=ACQUISITION_PROVENANCE_SCHEMA_VERSION,
+        executing_repository_role=PRIVATE_RESEARCH_WORKSPACE_ROLE,
+        executing_commit=CODE_COMMIT,
+        executed_source_files=files,
+        executed_source_bundle_sha256=bundle,
+        private_origin_commit=CODE_COMMIT,
+        public_mirror_commit=None,
     )
 
 
@@ -163,25 +163,46 @@ def test_run_id_and_tip_are_rejected_before_path_or_repository_mutation(tmp_path
 
 def test_code_provenance_requires_existing_clean_commit(tmp_path: Path) -> None:
     root, commit = _generator_fixture(tmp_path)
-    provenance = capture_code_provenance(root, ("scientific.py",), code_commit=commit)
-    assert provenance.generator_code_commit == commit
-    assert provenance.generator_repository_role == GENERATOR_REPOSITORY_ROLE
-    assert provenance.public_mirror_repository_role == PUBLIC_MIRROR_REPOSITORY_ROLE
+    provenance = capture_code_provenance(
+        root,
+        ("scientific.py",),
+        executing_repository_role=PUBLIC_MIRROR_REPOSITORY_ROLE,
+        code_commit=commit,
+    )
+    assert provenance.executing_commit == commit
+    assert provenance.executing_repository_role == PUBLIC_MIRROR_REPOSITORY_ROLE
+    assert provenance.public_mirror_commit == commit
+    assert provenance.private_origin_commit is None
     with pytest.raises(CodeProvenanceError) as missing:
-        capture_code_provenance(root, ("scientific.py",), code_commit="f" * 40)
+        capture_code_provenance(
+            root,
+            ("scientific.py",),
+            executing_repository_role=PUBLIC_MIRROR_REPOSITORY_ROLE,
+            code_commit="f" * 40,
+        )
     assert missing.value.reason is CodeProvenanceFailure.COMMIT_NOT_FOUND
     (root / "scientific.py").write_text("VALUE = 2\n")
     with pytest.raises(CodeProvenanceError) as dirty:
-        capture_code_provenance(root, ("scientific.py",), code_commit=commit)
+        capture_code_provenance(
+            root,
+            ("scientific.py",),
+            executing_repository_role=PUBLIC_MIRROR_REPOSITORY_ROLE,
+            code_commit=commit,
+        )
     assert dirty.value.reason is CodeProvenanceFailure.SOURCE_TREE_DIRTY
 
 
 def test_recorded_source_hash_tamper_is_rejected(tmp_path: Path) -> None:
     root, commit = _generator_fixture(tmp_path)
-    provenance = capture_code_provenance(root, ("scientific.py",), code_commit=commit)
+    provenance = capture_code_provenance(
+        root,
+        ("scientific.py",),
+        executing_repository_role=PUBLIC_MIRROR_REPOSITORY_ROLE,
+        code_commit=commit,
+    )
     payload = provenance.payload()
-    payload["generator_source_files_sha256"] = {"scientific.py": "0" * 64}
-    payload["generator_source_bundle_sha256"] = hashlib.sha256(
+    payload["executed_source_files_sha256"] = {"scientific.py": "0" * 64}
+    payload["executed_source_bundle_sha256"] = hashlib.sha256(
         b'{"scientific.py":"' + b"0" * 64 + b'"}\n'
     ).hexdigest()
     tampered = code_provenance_from_payload(payload)
@@ -190,15 +211,16 @@ def test_recorded_source_hash_tamper_is_rejected(tmp_path: Path) -> None:
     assert error.value.reason is CodeProvenanceFailure.SOURCE_HASH_MISMATCH
 
 
-def test_provenance_rejects_noncanonical_hash_and_invented_public_revision() -> None:
+def test_provenance_rejects_noncanonical_hash_and_inconsistent_public_commit() -> None:
     payload = _provenance().payload()
-    payload["generator_source_files_sha256"] = {"scientific.py": "G" * 64}
+    payload["executed_source_files_sha256"] = {"scientific.py": "G" * 64}
     with pytest.raises(CodeProvenanceError) as invalid_hash:
         code_provenance_from_payload(payload)
     assert invalid_hash.value.reason is CodeProvenanceFailure.SOURCE_HASH_MISMATCH
 
     payload = _provenance().payload()
-    payload["public_mirror_revision"] = "c" * 40
+    payload["executing_repository_role"] = PUBLIC_MIRROR_REPOSITORY_ROLE
+    payload["public_mirror_commit"] = "c" * 40
     with pytest.raises(CodeProvenanceError) as invented_revision:
         code_provenance_from_payload(payload)
     assert invented_revision.value.reason is CodeProvenanceFailure.INVALID_SOURCE_PATH

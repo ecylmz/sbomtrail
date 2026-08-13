@@ -17,10 +17,15 @@ from sbomtrail.io import sha256_file
 from sbomtrail.revision.repository_acquisition import (
     ACQUISITION_PROVENANCE_SCHEMA_VERSION,
     ACQUISITION_SOURCE_BUNDLE_PATHS,
+    LEGACY_ACQUISITION_PROVENANCE_SCHEMA_VERSION,
+    PRIVATE_RESEARCH_WORKSPACE_ROLE,
     PUBLIC_MATERIALIZER_SOURCE_BUNDLE_PATHS,
+    PUBLIC_MIRROR_REPOSITORY_ROLE,
     AcquisitionFailure,
     AcquisitionState,
     CodeProvenance,
+    CodeProvenanceError,
+    CodeProvenanceFailure,
     EvidencePathError,
     LocalGitContract,
     code_provenance_from_payload,
@@ -60,11 +65,11 @@ ACQUISITION_EVIDENCE_SCHEMA: Mapping[str, type[pl.DataType]] = {
     "check_connectivity_fsck": pl.Boolean,
     "source_snapshot_sha256": pl.String,
     "methodology_sha256": pl.String,
-    "generator_repository_role": pl.String,
-    "generator_code_commit": pl.String,
-    "generator_source_bundle_sha256": pl.String,
-    "public_mirror_repository_role": pl.String,
-    "public_mirror_revision": pl.String,
+    "executing_repository_role": pl.String,
+    "executing_commit": pl.String,
+    "executed_source_bundle_sha256": pl.String,
+    "private_origin_commit": pl.String,
+    "public_mirror_commit": pl.String,
     "access_profile": pl.String,
     "access_profile_sha256": pl.String,
     "acquisition_manifest_sha256": pl.String,
@@ -185,7 +190,7 @@ def _count(values: Sequence[str]) -> dict[str, int]:
 
 
 def _source_hash(provenance: CodeProvenance, path: str) -> str:
-    hashes = {item.path: item.sha256 for item in provenance.generator_source_files}
+    hashes = {item.path: item.sha256 for item in provenance.executed_source_files}
     try:
         return hashes[path]
     except KeyError as error:
@@ -199,11 +204,12 @@ def _validate_common_fields(
     contract: LocalGitContract,
     source_sha: str,
     code_provenance: CodeProvenance,
+    record_schema_version: int,
     node_id: str,
     tip: str,
 ) -> None:
     expected = {
-        "schema_version": ACQUISITION_PROVENANCE_SCHEMA_VERSION,
+        "schema_version": record_schema_version,
         "run_id": run_id,
         "methodology_sha256": contract.methodology_sha256,
         "access_profile": contract.access_profile,
@@ -219,6 +225,64 @@ def _validate_common_fields(
         )
 
 
+def _cross_repository_bridge(
+    acquisition: CodeProvenance,
+    public_materializer: CodeProvenance,
+    *,
+    public_repository_root: Path,
+    requested_public_mirror_commit: str | None,
+) -> tuple[dict[str, object] | None, str]:
+    if public_materializer.executing_repository_role != PUBLIC_MIRROR_REPOSITORY_ROLE:
+        raise AcquisitionEvidenceError("materializer executor is not the public mirror")
+    if acquisition.executing_repository_role == PUBLIC_MIRROR_REPOSITORY_ROLE:
+        mirror_commit = acquisition.executing_commit
+        if requested_public_mirror_commit not in {None, mirror_commit}:
+            raise AcquisitionEvidenceError("public execution mirror commit override mismatch")
+        return None, mirror_commit
+    if acquisition.executing_repository_role != PRIVATE_RESEARCH_WORKSPACE_ROLE:
+        raise AcquisitionEvidenceError("acquisition executor role cannot be bridged")
+    if requested_public_mirror_commit is None:
+        raise AcquisitionEvidenceError(
+            "private acquisition requires an explicit public mirror commit"
+        )
+    mirror_provenance = CodeProvenance(
+        schema_version=ACQUISITION_PROVENANCE_SCHEMA_VERSION,
+        executing_repository_role=PUBLIC_MIRROR_REPOSITORY_ROLE,
+        executing_commit=requested_public_mirror_commit,
+        executed_source_files=acquisition.executed_source_files,
+        executed_source_bundle_sha256=acquisition.executed_source_bundle_sha256,
+        private_origin_commit=acquisition.executing_commit,
+        public_mirror_commit=requested_public_mirror_commit,
+    )
+    try:
+        verify_recorded_code_provenance(
+            public_repository_root,
+            mirror_provenance,
+            expected_paths=ACQUISITION_SOURCE_BUNDLE_PATHS,
+        )
+    except CodeProvenanceError as error:
+        if error.reason in {
+            CodeProvenanceFailure.SOURCE_COMMIT_MISMATCH,
+            CodeProvenanceFailure.SOURCE_HASH_MISMATCH,
+        }:
+            raise AcquisitionEvidenceError(
+                "cross-repository source bundle path/hash mismatch"
+            ) from error
+        raise
+    private_hashes = {item.path: item.sha256 for item in acquisition.executed_source_files}
+    bridge = {
+        "schema_version": 1,
+        "bridge_semantics": "SOURCE_BUNDLE_EQUIVALENCE_NOT_SHARED_GIT_ANCESTRY",
+        "private_origin_commit": acquisition.executing_commit,
+        "private_origin_commit_status": "EXTERNAL_METADATA_NOT_LOCALLY_VERIFIED",
+        "public_mirror_commit": requested_public_mirror_commit,
+        "public_validator_commit": public_materializer.executing_commit,
+        "source_files_sha256": dict(sorted(private_hashes.items())),
+        "source_bundle_sha256": acquisition.executed_source_bundle_sha256,
+    }
+    return bridge, requested_public_mirror_commit
+
+
 def _evidence_row(
     manifest: Mapping[str, Any],
     *,
@@ -226,6 +290,7 @@ def _evidence_row(
     manifest_sha: str,
     source_sha: str,
     code_provenance: CodeProvenance,
+    public_mirror_commit: str,
     contract: LocalGitContract,
 ) -> dict[str, object]:
     node_id = expected["github_node_id"]
@@ -306,11 +371,11 @@ def _evidence_row(
         "ancestry_sha256": ancestry_sha,
         "source_snapshot_sha256": source_sha,
         "methodology_sha256": contract.methodology_sha256,
-        "generator_repository_role": code_provenance.generator_repository_role,
-        "generator_code_commit": code_provenance.generator_code_commit,
-        "generator_source_bundle_sha256": (code_provenance.generator_source_bundle_sha256),
-        "public_mirror_repository_role": code_provenance.public_mirror_repository_role,
-        "public_mirror_revision": code_provenance.public_mirror_revision,
+        "executing_repository_role": code_provenance.executing_repository_role,
+        "executing_commit": code_provenance.executing_commit,
+        "executed_source_bundle_sha256": code_provenance.executed_source_bundle_sha256,
+        "private_origin_commit": code_provenance.private_origin_commit,
+        "public_mirror_commit": public_mirror_commit,
         "access_profile": contract.access_profile,
         "access_profile_sha256": hashlib.sha256(contract.access_profile.encode()).hexdigest(),
         "acquisition_manifest_sha256": manifest_sha,
@@ -326,8 +391,9 @@ def validate_acquisition_run(
     methodology_path: Path,
     cache_root: Path,
     summary_path: Path,
-    generator_repository_root: Path,
-    materializer_code_provenance: CodeProvenance,
+    public_repository_root: Path,
+    public_materializer_code_provenance: CodeProvenance,
+    public_mirror_commit: str | None = None,
 ) -> tuple[pl.DataFrame, dict[str, object]]:
     """Validate a whole run and return only the allowlisted public evidence."""
 
@@ -352,6 +418,12 @@ def validate_acquisition_run(
     summary_bytes = summary_path.read_bytes()
     summary_sha = hashlib.sha256(summary_bytes).hexdigest()
     summary = _read_json(summary_path)
+    summary_schema_version = summary.get("schema_version")
+    if summary_schema_version not in {
+        LEGACY_ACQUISITION_PROVENANCE_SCHEMA_VERSION,
+        ACQUISITION_PROVENANCE_SCHEMA_VERSION,
+    }:
+        raise AcquisitionEvidenceError("diagnostic_only_pre_hardening: unsupported run schema")
     run_id = summary.get("run_id")
     if not isinstance(run_id, str):
         raise AcquisitionEvidenceError("run summary lacks a run_id")
@@ -364,25 +436,49 @@ def validate_acquisition_run(
         raise AcquisitionEvidenceError("summary path differs from its validated run_id path")
     try:
         code_provenance = code_provenance_from_payload(summary.get("code_provenance"))
-        verify_recorded_code_provenance(
-            generator_repository_root,
-            code_provenance,
-            expected_paths=ACQUISITION_SOURCE_BUNDLE_PATHS,
+        if code_provenance.schema_version != summary_schema_version:
+            raise AcquisitionEvidenceError("run and code provenance schema versions differ")
+        parsed_materializer = code_provenance_from_payload(
+            public_materializer_code_provenance.payload()
         )
-        parsed_materializer = code_provenance_from_payload(materializer_code_provenance.payload())
-        if tuple(item.path for item in parsed_materializer.generator_source_files) != tuple(
+        if tuple(item.path for item in parsed_materializer.executed_source_files) != tuple(
             sorted(PUBLIC_MATERIALIZER_SOURCE_BUNDLE_PATHS)
         ):
             raise AcquisitionEvidenceError("materializer source bundle path set mismatch")
         verify_recorded_code_provenance(
-            generator_repository_root,
+            public_repository_root,
             parsed_materializer,
             expected_paths=PUBLIC_MATERIALIZER_SOURCE_BUNDLE_PATHS,
         )
+        if code_provenance.executing_repository_role == PUBLIC_MIRROR_REPOSITORY_ROLE:
+            verify_recorded_code_provenance(
+                public_repository_root,
+                code_provenance,
+                expected_paths=ACQUISITION_SOURCE_BUNDLE_PATHS,
+            )
+        elif code_provenance.schema_version == LEGACY_ACQUISITION_PROVENANCE_SCHEMA_VERSION:
+            try:
+                verify_recorded_code_provenance(
+                    public_repository_root,
+                    code_provenance,
+                    expected_paths=ACQUISITION_SOURCE_BUNDLE_PATHS,
+                )
+            except CodeProvenanceError as error:
+                if error.reason is not CodeProvenanceFailure.COMMIT_NOT_FOUND:
+                    raise
+            else:
+                raise AcquisitionEvidenceError("diagnostic_only_role_misattributed")
+        bridge, validated_public_mirror_commit = _cross_repository_bridge(
+            code_provenance,
+            parsed_materializer,
+            public_repository_root=public_repository_root,
+            requested_public_mirror_commit=public_mirror_commit,
+        )
+    except AcquisitionEvidenceError:
+        raise
     except (RuntimeError, ValueError) as error:
         raise AcquisitionEvidenceError(f"diagnostic_only_pre_hardening: {error}") from error
     summary_expected = {
-        "schema_version": ACQUISITION_PROVENANCE_SCHEMA_VERSION,
         "methodology_sha256": contract.methodology_sha256,
         "access_profile": contract.access_profile,
         "source_snapshot_sha256": source_sha,
@@ -435,6 +531,7 @@ def validate_acquisition_run(
             contract=contract,
             source_sha=source_sha,
             code_provenance=code_provenance,
+            record_schema_version=summary_schema_version,
             node_id=node_id,
             tip=tip,
         )
@@ -457,6 +554,7 @@ def validate_acquisition_run(
             contract=contract,
             source_sha=source_sha,
             code_provenance=code_provenance,
+            record_schema_version=summary_schema_version,
             node_id=node_id,
             tip=tip,
         )
@@ -472,6 +570,7 @@ def validate_acquisition_run(
             manifest_sha=manifest_sha,
             source_sha=source_sha,
             code_provenance=code_provenance,
+            public_mirror_commit=validated_public_mirror_commit,
             contract=contract,
         )
         repository_relative = manifest.get("repository_path")
@@ -509,7 +608,8 @@ def validate_acquisition_run(
         "source_snapshot_sha256": source_sha,
         "methodology_sha256": contract.methodology_sha256,
         "acquisition_code_provenance": code_provenance.payload(),
-        "materializer_code_provenance": materializer_code_provenance.payload(),
+        "public_materializer_code_provenance": public_materializer_code_provenance.payload(),
+        "cross_repository_bridge": bridge,
         "access_profile": contract.access_profile,
         "access_profile_sha256": hashlib.sha256(contract.access_profile.encode()).hexdigest(),
         "acquisition_summary_sha256": summary_sha,
@@ -527,8 +627,9 @@ def materialize_acquisition_evidence(
     cache_root: Path,
     summary_path: Path,
     output_directory: Path,
-    generator_repository_root: Path,
-    materializer_code_provenance: CodeProvenance,
+    public_repository_root: Path,
+    public_materializer_code_provenance: CodeProvenance,
+    public_mirror_commit: str | None = None,
 ) -> dict[str, str]:
     """Write deterministic sanitized Parquet evidence and a timestamp-free manifest."""
 
@@ -537,8 +638,9 @@ def materialize_acquisition_evidence(
         methodology_path=methodology_path,
         cache_root=cache_root,
         summary_path=summary_path,
-        generator_repository_root=generator_repository_root,
-        materializer_code_provenance=materializer_code_provenance,
+        public_repository_root=public_repository_root,
+        public_materializer_code_provenance=public_materializer_code_provenance,
+        public_mirror_commit=public_mirror_commit,
     )
     if output_directory.is_symlink():
         raise AcquisitionEvidenceError("public evidence output directory is a symlink")

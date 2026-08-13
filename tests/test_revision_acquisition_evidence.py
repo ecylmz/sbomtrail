@@ -18,10 +18,12 @@ from sbomtrail.revision.acquisition_evidence import (
 from sbomtrail.revision.repository_acquisition import (
     ACQUISITION_PROVENANCE_SCHEMA_VERSION,
     ACQUISITION_SOURCE_BUNDLE_PATHS,
-    GENERATOR_REPOSITORY_ROLE,
+    LEGACY_ACQUISITION_PROVENANCE_SCHEMA_VERSION,
+    PRIVATE_RESEARCH_WORKSPACE_ROLE,
     PUBLIC_MATERIALIZER_SOURCE_BUNDLE_PATHS,
     PUBLIC_MIRROR_REPOSITORY_ROLE,
     CodeProvenance,
+    SourceFileHash,
     capture_code_provenance,
     load_local_git_contract,
     node_cache_key,
@@ -42,13 +44,14 @@ def _git(*arguments: str, cwd: Path | None = None, env: dict[str, str] | None = 
     return completed.stdout.strip()
 
 
-def _generator_fixture(tmp_path: Path) -> tuple[Path, CodeProvenance, CodeProvenance]:
-    root = tmp_path / "generator"
+def _commit_source_bundle(
+    root: Path, message: str, overrides: dict[str, bytes] | None = None
+) -> None:
     _git("init", "--initial-branch=main", str(root))
     for relative in PUBLIC_MATERIALIZER_SOURCE_BUNDLE_PATHS:
         path = root / relative
         path.parent.mkdir(parents=True, exist_ok=True)
-        content = (
+        content = (overrides or {}).get(relative) or (
             _METHODOLOGY.read_bytes()
             if relative == str(_METHODOLOGY)
             else f"# {relative}\n".encode()
@@ -64,10 +67,27 @@ def _generator_fixture(tmp_path: Path) -> tuple[Path, CodeProvenance, CodeProven
         }
     )
     _git("add", *PUBLIC_MATERIALIZER_SOURCE_BUNDLE_PATHS, cwd=root, env=environment)
-    _git("commit", "-m", "freeze acquisition sources", cwd=root, env=environment)
-    acquisition = capture_code_provenance(root, ACQUISITION_SOURCE_BUNDLE_PATHS)
-    materializer = capture_code_provenance(root, PUBLIC_MATERIALIZER_SOURCE_BUNDLE_PATHS)
-    return root, acquisition, materializer
+    _git("commit", "-m", message, cwd=root, env=environment)
+
+
+def _generator_fixture(tmp_path: Path) -> tuple[Path, CodeProvenance, CodeProvenance]:
+    private_root = tmp_path / "private-generator"
+    public_root = tmp_path / "public-mirror"
+    _commit_source_bundle(private_root, "freeze private acquisition sources")
+    _commit_source_bundle(public_root, "publish equivalent acquisition sources")
+    acquisition = capture_code_provenance(
+        private_root,
+        ACQUISITION_SOURCE_BUNDLE_PATHS,
+        executing_repository_role=PRIVATE_RESEARCH_WORKSPACE_ROLE,
+    )
+    materializer = capture_code_provenance(
+        public_root,
+        PUBLIC_MATERIALIZER_SOURCE_BUNDLE_PATHS,
+        executing_repository_role=PUBLIC_MIRROR_REPOSITORY_ROLE,
+        private_origin_commit=acquisition.executing_commit,
+    )
+    assert acquisition.executing_commit != materializer.executing_commit
+    return public_root, acquisition, materializer
 
 
 def _write_json(path: Path, value: object) -> str:
@@ -79,10 +99,50 @@ def _write_json(path: Path, value: object) -> str:
     return hashlib.sha256(content).hexdigest()
 
 
+def _legacy_payload(provenance: CodeProvenance) -> dict[str, object]:
+    return {
+        "generator_repository_role": PRIVATE_RESEARCH_WORKSPACE_ROLE,
+        "generator_code_commit": provenance.executing_commit,
+        "generator_source_files_sha256": {
+            item.path: item.sha256 for item in provenance.executed_source_files
+        },
+        "generator_source_bundle_sha256": provenance.executed_source_bundle_sha256,
+        "public_mirror_repository_role": PUBLIC_MIRROR_REPOSITORY_ROLE,
+        "public_mirror_revision": None,
+        "public_mirror_revision_status": "NOT_YET_MATERIALIZED",
+    }
+
+
+def _rewrite_run_provenance(
+    cache: Path,
+    summary_path: Path,
+    *,
+    schema_version: int,
+    payload: dict[str, object],
+) -> None:
+    summary = json.loads(summary_path.read_text())
+    for entry in summary["manifests"]:
+        manifest_path = cache / entry["manifest_path"]
+        manifest = json.loads(manifest_path.read_text())
+        manifest["schema_version"] = schema_version
+        manifest["code_provenance"] = payload
+        manifest_sha = _write_json(manifest_path, manifest)
+        entry["manifest_sha256"] = manifest_sha
+        checkpoint_path = cache / entry["manifest_path"].replace("/manifests/", "/checkpoints/")
+        checkpoint = json.loads(checkpoint_path.read_text())
+        checkpoint["schema_version"] = schema_version
+        checkpoint["code_provenance"] = payload
+        checkpoint["manifest_sha256"] = manifest_sha
+        _write_json(checkpoint_path, checkpoint)
+    summary["schema_version"] = schema_version
+    summary["code_provenance"] = payload
+    _write_json(summary_path, summary)
+
+
 def _build_run(
     tmp_path: Path,
 ) -> tuple[Path, Path, Path, Path, CodeProvenance]:
-    generator_root, acquisition_provenance, materializer_provenance = _generator_fixture(tmp_path)
+    public_root, acquisition_provenance, materializer_provenance = _generator_fixture(tmp_path)
     snapshot = tmp_path / "repository_snapshot.parquet"
     pl.DataFrame(
         [
@@ -204,7 +264,7 @@ def _build_run(
     }
     summary_path = cache / "runs" / run_id / "summary.json"
     _write_json(summary_path, summary)
-    return snapshot, cache, summary_path, generator_root, materializer_provenance
+    return snapshot, cache, summary_path, public_root, materializer_provenance
 
 
 def _materialize(
@@ -212,8 +272,9 @@ def _materialize(
     cache: Path,
     summary: Path,
     output: Path,
-    generator_root: Path,
+    public_root: Path,
     materializer_provenance: CodeProvenance,
+    public_mirror_commit: str | None = None,
 ) -> dict[str, str]:
     return materialize_acquisition_evidence(
         repository_snapshot_path=snapshot,
@@ -221,8 +282,9 @@ def _materialize(
         cache_root=cache,
         summary_path=summary,
         output_directory=output,
-        generator_repository_root=generator_root,
-        materializer_code_provenance=materializer_provenance,
+        public_repository_root=public_root,
+        public_materializer_code_provenance=materializer_provenance,
+        public_mirror_commit=public_mirror_commit or materializer_provenance.executing_commit,
     )
 
 
@@ -237,26 +299,169 @@ def test_complete_run_materializes_states_checks_and_failure_without_negative_co
     assert frame["failure_reason"].to_list() == [None, "FETCH_FAILED"]
     assert frame["ancestry_commit_count"].to_list() == [3, 0]
     assert frame["check_complete_ancestry"].to_list() == [True, False]
-    code_commit = materializer.generator_code_commit
-    assert frame["generator_code_commit"].to_list() == [code_commit, code_commit]
-    assert frame["generator_repository_role"].to_list() == [
-        GENERATOR_REPOSITORY_ROLE,
-        GENERATOR_REPOSITORY_ROLE,
+    private_commit = frame["executing_commit"][0]
+    public_commit = materializer.executing_commit
+    assert frame["executing_commit"].to_list() == [private_commit, private_commit]
+    assert frame["executing_repository_role"].to_list() == [
+        PRIVATE_RESEARCH_WORKSPACE_ROLE,
+        PRIVATE_RESEARCH_WORKSPACE_ROLE,
     ]
-    assert frame["public_mirror_repository_role"].to_list() == [
-        PUBLIC_MIRROR_REPOSITORY_ROLE,
-        PUBLIC_MIRROR_REPOSITORY_ROLE,
-    ]
-    assert frame["public_mirror_revision"].to_list() == [None, None]
+    assert frame["private_origin_commit"].to_list() == [private_commit, private_commit]
+    assert frame["public_mirror_commit"].to_list() == [public_commit, public_commit]
     content_manifest = json.loads((output / "git_acquisition_evidence.manifest.json").read_text())
     assert content_manifest["state_counts"] == {"COMPLETE": 1, "INDETERMINATE": 1}
     assert content_manifest["failure_counts"] == {"FETCH_FAILED": 1}
-    assert content_manifest["acquisition_code_provenance"]["generator_code_commit"] == code_commit
-    assert content_manifest["materializer_code_provenance"]["generator_code_commit"] == code_commit
+    bridge = content_manifest["cross_repository_bridge"]
+    assert bridge["private_origin_commit"] == private_commit
+    assert bridge["private_origin_commit_status"] == "EXTERNAL_METADATA_NOT_LOCALLY_VERIFIED"
+    assert bridge["public_mirror_commit"] == public_commit
+    assert (
+        content_manifest["public_materializer_code_provenance"]["executing_commit"] == public_commit
+    )
     assert set(hashes) == {
         "git_acquisition_evidence.parquet",
         "git_acquisition_evidence.manifest.json",
     }
+
+
+def test_public_execution_records_public_role_and_needs_no_cross_repository_bridge(
+    tmp_path: Path,
+) -> None:
+    snapshot, cache, summary, public_root, materializer = _build_run(tmp_path)
+    public_acquisition = capture_code_provenance(
+        public_root,
+        ACQUISITION_SOURCE_BUNDLE_PATHS,
+        executing_repository_role=PUBLIC_MIRROR_REPOSITORY_ROLE,
+    )
+    _rewrite_run_provenance(
+        cache,
+        summary,
+        schema_version=ACQUISITION_PROVENANCE_SCHEMA_VERSION,
+        payload=public_acquisition.payload(),
+    )
+    output = tmp_path / "public-execution"
+    _materialize(snapshot, cache, summary, output, public_root, materializer)
+    frame = pl.read_parquet(output / "git_acquisition_evidence.parquet")
+    assert frame["executing_repository_role"].to_list() == [
+        PUBLIC_MIRROR_REPOSITORY_ROLE,
+        PUBLIC_MIRROR_REPOSITORY_ROLE,
+    ]
+    assert frame["executing_commit"].to_list() == [
+        public_acquisition.executing_commit,
+        public_acquisition.executing_commit,
+    ]
+    manifest = json.loads((output / "git_acquisition_evidence.manifest.json").read_text())
+    assert manifest["cross_repository_bridge"] is None
+
+
+def test_legacy_private_run_is_released_only_through_v3_public_hash_bridge(
+    tmp_path: Path,
+) -> None:
+    snapshot, cache, summary, public_root, materializer = _build_run(tmp_path)
+    private_payload = json.loads(summary.read_text())["code_provenance"]
+    private_provenance = CodeProvenance(
+        schema_version=ACQUISITION_PROVENANCE_SCHEMA_VERSION,
+        executing_repository_role=private_payload["executing_repository_role"],
+        executing_commit=private_payload["executing_commit"],
+        executed_source_files=tuple(
+            sorted(
+                (
+                    # The parser itself is exercised during materialization.
+                    # These values only construct the legacy fixture payload.
+                    SourceFileHash(path, digest)
+                    for path, digest in private_payload["executed_source_files_sha256"].items()
+                ),
+                key=lambda item: item.path,
+            )
+        ),
+        executed_source_bundle_sha256=private_payload["executed_source_bundle_sha256"],
+        private_origin_commit=private_payload["executing_commit"],
+        public_mirror_commit=None,
+    )
+    _rewrite_run_provenance(
+        cache,
+        summary,
+        schema_version=LEGACY_ACQUISITION_PROVENANCE_SCHEMA_VERSION,
+        payload=_legacy_payload(private_provenance),
+    )
+    output = tmp_path / "legacy-private"
+    _materialize(snapshot, cache, summary, output, public_root, materializer)
+    released = json.loads((output / "git_acquisition_evidence.manifest.json").read_text())
+    assert released["schema_version"] == ACQUISITION_PROVENANCE_SCHEMA_VERSION
+    assert released["cross_repository_bridge"]["private_origin_commit"] == (
+        private_provenance.executing_commit
+    )
+    assert released["cross_repository_bridge"]["public_mirror_commit"] == (
+        materializer.executing_commit
+    )
+
+
+def test_bridge_separates_mirrored_bundle_commit_from_current_public_validator(
+    tmp_path: Path,
+) -> None:
+    snapshot, cache, summary, public_root, materializer = _build_run(tmp_path)
+    mirrored_bundle_commit = materializer.executing_commit
+    materializer_path = public_root / "src/sbomtrail/revision/acquisition_evidence.py"
+    materializer_path.write_text("# updated public validator\n")
+    _git("config", "user.name", "Test Committer", cwd=public_root)
+    _git("config", "user.email", "committer@example.test", cwd=public_root)
+    _git("add", str(materializer_path.relative_to(public_root)), cwd=public_root)
+    _git("commit", "-m", "update public validator", cwd=public_root)
+    current_materializer = capture_code_provenance(
+        public_root,
+        PUBLIC_MATERIALIZER_SOURCE_BUNDLE_PATHS,
+        executing_repository_role=PUBLIC_MIRROR_REPOSITORY_ROLE,
+    )
+    output = tmp_path / "separate-mirror-validator"
+    _materialize(
+        snapshot,
+        cache,
+        summary,
+        output,
+        public_root,
+        current_materializer,
+        public_mirror_commit=mirrored_bundle_commit,
+    )
+    released = json.loads((output / "git_acquisition_evidence.manifest.json").read_text())
+    bridge = released["cross_repository_bridge"]
+    assert bridge["public_mirror_commit"] == mirrored_bundle_commit
+    assert bridge["public_validator_commit"] == current_materializer.executing_commit
+    assert bridge["public_validator_commit"] != bridge["public_mirror_commit"]
+
+
+def test_missing_public_mirror_commit_and_bundle_mismatch_fail_closed(tmp_path: Path) -> None:
+    snapshot, cache, summary, public_root, materializer = _build_run(tmp_path)
+    with pytest.raises(AcquisitionEvidenceError, match="COMMIT_NOT_FOUND"):
+        _materialize(
+            snapshot,
+            cache,
+            summary,
+            tmp_path / "missing-mirror",
+            public_root,
+            materializer,
+            public_mirror_commit="f" * 40,
+        )
+
+    mismatched_root = tmp_path / "mismatched-public"
+    _commit_source_bundle(
+        mismatched_root,
+        "publish mismatched acquisition sources",
+        {"scripts/22_revision_git_acquisition.py": b"# mismatched public source\n"},
+    )
+    mismatched_materializer = capture_code_provenance(
+        mismatched_root,
+        PUBLIC_MATERIALIZER_SOURCE_BUNDLE_PATHS,
+        executing_repository_role=PUBLIC_MIRROR_REPOSITORY_ROLE,
+    )
+    with pytest.raises(AcquisitionEvidenceError, match="path/hash mismatch"):
+        _materialize(
+            snapshot,
+            cache,
+            summary,
+            tmp_path / "mismatched-bundle",
+            mismatched_root,
+            mismatched_materializer,
+        )
 
 
 def test_partial_run_is_rejected(tmp_path: Path) -> None:

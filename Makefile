@@ -1,4 +1,4 @@
-.PHONY: reproduce validate verify-evidence plan-discovery diagnose-discovery materialize-discovery retrieve-repositories plan-git-acquisition git-acquisition-evidence population-measurement advisory-evidence legacy-aggregate
+.PHONY: reproduce validate verify-evidence plan-discovery diagnose-discovery materialize-discovery retrieve-repositories plan-git-acquisition execute-git-acquisition git-acquisition-evidence git-acquisition-evidence-bridge population-measurement advisory-evidence legacy-aggregate
 
 reproduce:
 	$(MAKE) validate
@@ -27,8 +27,17 @@ retrieve-repositories:
 plan-git-acquisition:
 	uv run python scripts/22_revision_git_acquisition.py --repository-snapshot data/evidence/revision_v1/repositories/repository_snapshot.parquet --run-id revision-v1-example
 
+execute-git-acquisition:
+	test -n "$${RUN_ID}"
+	uv run python scripts/22_revision_git_acquisition.py --repository-snapshot data/evidence/revision_v1/repositories/repository_snapshot.parquet --run-id "$${RUN_ID}" --execute
+
 git-acquisition-evidence:
 	uv run python scripts/25_revision_git_acquisition_evidence.py --repository-snapshot data/evidence/revision_v1/repositories/repository_snapshot.parquet --run-id "$${RUN_ID}"
+
+git-acquisition-evidence-bridge:
+	test -n "$${RUN_ID}"
+	test -n "$${PUBLIC_MIRROR_COMMIT}"
+	uv run python scripts/25_revision_git_acquisition_evidence.py --repository-snapshot data/evidence/revision_v1/repositories/repository_snapshot.parquet --run-id "$${RUN_ID}" --public-mirror-commit "$${PUBLIC_MIRROR_COMMIT}"
 
 population-measurement:
 	uv run python scripts/27_revision_population_measurement.py --repository-snapshot data/evidence/revision_v1/repositories/repository_snapshot.parquet --acquisition-summary "$${ACQUISITION_SUMMARY}" --run-id "$${RUN_ID}" --acquisition-code-commit "$${ACQUISITION_CODE_COMMIT}"
