@@ -7,6 +7,12 @@ import json
 from pathlib import Path
 
 from sbomtrail.revision.acquisition_evidence import materialize_acquisition_evidence
+from sbomtrail.revision.repository_acquisition import (
+    PUBLIC_MATERIALIZER_SOURCE_BUNDLE_PATHS,
+    capture_code_provenance,
+    contained_evidence_path,
+    validate_run_id,
+)
 
 
 def parse_args() -> argparse.Namespace:
@@ -37,13 +43,27 @@ def parse_args() -> argparse.Namespace:
 
 def main() -> int:
     args = parse_args()
+    validate_run_id(args.run_id)
+    repository_root = Path(__file__).absolute().parent.parent
+    expected_methodology = repository_root / "configs/revision_v1/methodology.yaml"
+    methodology_candidate = (
+        args.methodology if args.methodology.is_absolute() else repository_root / args.methodology
+    )
+    methodology = contained_evidence_path(repository_root, methodology_candidate, expected="file")
+    if methodology != expected_methodology:
+        raise SystemExit("--methodology must be the frozen repository config path")
+    materializer_provenance = capture_code_provenance(
+        repository_root, PUBLIC_MATERIALIZER_SOURCE_BUNDLE_PATHS
+    )
     summary_path = args.cache_root / "runs" / args.run_id / "summary.json"
     hashes = materialize_acquisition_evidence(
         repository_snapshot_path=args.repository_snapshot,
-        methodology_path=args.methodology,
+        methodology_path=methodology,
         cache_root=args.cache_root,
         summary_path=summary_path,
         output_directory=args.output,
+        generator_repository_root=repository_root,
+        materializer_code_provenance=materializer_provenance,
     )
     print(json.dumps(hashes, indent=2, sort_keys=True))
     return 0

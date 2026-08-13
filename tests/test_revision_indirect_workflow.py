@@ -8,6 +8,7 @@ from sbomtrail.revision.indirect_workflow import (
     ExternalWorkflowSource,
     InvocationNodeKind,
     StaticWorkflowResolver,
+    detect_checkout_resolution_requirements,
 )
 from sbomtrail.revision.invocation import Decision
 
@@ -223,3 +224,22 @@ def test_unsupported_command_options_fail_closed(tmp_path: Path, command: str) -
     result = _resolver().resolve(tmp_path, ".github/workflows/root.yml")
     assert result.decision is Decision.INDETERMINATE
     assert any("OPTIONS_UNSUPPORTED" in item for item in result.unresolved)
+
+
+def test_requirement_detector_marks_dynamic_and_malformed_executable_syntax() -> None:
+    requirements = detect_checkout_resolution_requirements(
+        """jobs:
+  dynamic:
+    steps:
+      - working-directory: ${{ matrix.path }}
+        run: $GENERATOR --output bom.json
+      - uses: {dynamic: action}
+  malformed:
+    uses: {dynamic: workflow}
+"""
+    )
+
+    assert "DYNAMIC_WORKING_DIRECTORY:dynamic:0" in requirements
+    assert "DYNAMIC_COMMAND:dynamic:0" in requirements
+    assert "MALFORMED_ACTION_REFERENCE:dynamic:1" in requirements
+    assert "MALFORMED_REUSABLE_WORKFLOW:malformed" in requirements

@@ -33,7 +33,8 @@ To execute live, append-only GitHub code-search retrieval explicitly:
 
 ```bash
 export GITHUB_TOKEN=YOUR_TOKEN
-uv run python scripts/19_revision_candidate_discovery.py --execute
+uv run python scripts/19_revision_candidate_discovery.py \
+  --run-id revision-v1-search-v3 --execute
 ```
 
 Retrieval uses the frozen API version and query manifest. It recursively
@@ -50,7 +51,7 @@ An interrupted or incomplete cache can be audited without another network
 request:
 
 ```bash
-make diagnose-discovery
+RUN_ID=revision-v1-search-v3 make diagnose-discovery
 ```
 
 The diagnostic inventories all 62 frozen query families and every immutable
@@ -63,7 +64,7 @@ After every frozen query has a complete checkpoint, materialize normalized,
 stable-sorted Parquet evidence and a content-hash manifest with:
 
 ```bash
-make materialize-discovery
+RUN_ID=revision-v1-search-v3 make materialize-discovery
 ```
 
 This command refuses partial checkpoint sets; it cannot emit a scientific
@@ -109,11 +110,29 @@ RUN_ID=revision-v1-public-v3 make git-acquisition-evidence
 ```
 
 This step rejects partial or mixed runs, pre-provenance runs without a 40-hex
-code commit, and non-public transport. The released Parquet retains canonical
+code commit and authenticated source bundle, and non-public transport. The
+released Parquet retains canonical
 repository identity, pinned tip, ancestry hash/count, completeness checks,
 state, reason code, and code/config/source revisions. It excludes raw remote
 URLs, local cache paths, timestamps, failure details, examined source objects,
 and credentials.
+
+After a complete accepted acquisition, construct outcome-free repository and
+repository-ecosystem ledgers with:
+
+```bash
+RUN_ID=revision-v1-population-v1 \
+ACQUISITION_SUMMARY=data/cache/git/revision-v1/runs/revision-v1-git-v4/summary.json \
+ACQUISITION_CODE_COMMIT=40_HEX_GENERATOR_COMMIT \
+make population-measurement
+```
+
+The measurement scans the unlimited pinned first-parent history. Repository
+signals and repository-ecosystem classifications remain separate: a direct
+generator leaf qualifies a pair only when the same executable step targets a
+manifest boundary present in that exact tree state. Unresolved local, reusable,
+dynamic, or ambiguous calls and incomplete acquisition remain
+`INDETERMINATE`; they are never converted to negative evidence.
 
 ### Advisory source-to-evidence replay
 

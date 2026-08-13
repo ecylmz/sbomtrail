@@ -26,6 +26,7 @@ def parse_args() -> argparse.Namespace:
         type=Path,
         default=Path("data/cache/github/revision-v1-discovery"),
     )
+    parser.add_argument("--run-id")
     parser.add_argument(
         "--output",
         type=Path,
@@ -37,7 +38,9 @@ def parse_args() -> argparse.Namespace:
 def main() -> int:
     args = parse_args()
     config = load_discovery_config(args.config)
-    diagnostics = inspect_discovery_cache(config=config, cache_root=args.cache)
+    diagnostics = inspect_discovery_cache(
+        config=config, cache_root=args.cache, run_id=args.run_id
+    )
     code_commit = subprocess.run(
         ["git", "rev-parse", "HEAD"],
         check=True,

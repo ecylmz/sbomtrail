@@ -285,4 +285,9 @@ def test_complete_query_checkpoint_resumes_without_network(tmp_path: Path) -> No
         first = GitHubDiscoveryOrchestrator(config, client, checkpoints).run()
     assert first.complete
     resumed = GitHubDiscoveryOrchestrator(config, None, checkpoints).run()
-    assert resumed == first
+    assert resumed.config_sha256 == first.config_sha256
+    assert resumed.diagnostics == first.diagnostics
+    assert resumed.queries[0].memberships == first.queries[0].memberships
+    assert resumed.queries[0].start_boundaries == first.queries[0].start_boundaries
+    assert resumed.queries[0].end_boundaries == first.queries[0].end_boundaries
+    assert resumed.queries[0].receipt_lineage == ()

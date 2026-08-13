@@ -181,6 +181,86 @@ def _workflow_directory(
     return ""
 
 
+def detect_checkout_resolution_requirements(text: str) -> tuple[str, ...]:
+    """Report executable nodes that require pinned-checkout static resolution.
+
+    Population measurement over a bare partial clone uses this function to
+    abstain rather than claim that an absent direct leaf is a complete negative.
+    It deliberately does not classify or execute the referenced content.
+    """
+    try:
+        loaded = yaml.load(text, Loader=yaml.BaseLoader)
+    except yaml.YAMLError:
+        return ("WORKFLOW_YAML_UNPARSEABLE",)
+    workflow = _mapping(loaded)
+    jobs = workflow.get("jobs")
+    if not isinstance(jobs, dict):
+        return ()
+    requirements: list[str] = []
+    for job_id in sorted(jobs):
+        job = _mapping(jobs[job_id])
+        reusable = job.get("uses")
+        if isinstance(reusable, str):
+            requirements.append(f"REUSABLE_WORKFLOW:{job_id}:{reusable}")
+        elif "uses" in job:
+            requirements.append(f"MALFORMED_REUSABLE_WORKFLOW:{job_id}")
+        steps = job.get("steps")
+        if not isinstance(steps, list):
+            continue
+        for index, raw_step in enumerate(steps):
+            step = _mapping(raw_step)
+            uses = step.get("uses")
+            if isinstance(uses, str) and uses.startswith("./"):
+                requirements.append(f"LOCAL_COMPOSITE_ACTION:{job_id}:{index}:{uses}")
+            elif "uses" in step and not isinstance(uses, str):
+                requirements.append(f"MALFORMED_ACTION_REFERENCE:{job_id}:{index}")
+            run = step.get("run")
+            directory = _workflow_directory(workflow, job, step)
+            if directory is None or "${{" in directory or "\x00" in directory:
+                requirements.append(f"DYNAMIC_WORKING_DIRECTORY:{job_id}:{index}")
+            if not isinstance(run, str):
+                if "run" in step:
+                    requirements.append(f"MALFORMED_RUN:{job_id}:{index}")
+                continue
+            shell = _workflow_shell(workflow, job, step)
+            segments = _shell_segments(run, shell)
+            if segments is None:
+                requirements.append(f"DYNAMIC_SHELL:{job_id}:{index}")
+                continue
+            for tokens in segments:
+                if not tokens:
+                    continue
+                command = tokens[0].lower()
+                if re.search(r"(?:\$|%[^%]+%)", tokens[0]):
+                    requirements.append(f"DYNAMIC_COMMAND:{job_id}:{index}")
+                    continue
+                literal_script = tokens[0].startswith("./")
+                interpreter_script = (
+                    command
+                    in {
+                        "bash",
+                        "sh",
+                        "zsh",
+                        "pwsh",
+                        "powershell",
+                    }
+                    and len(tokens) > 1
+                )
+                task_call = command in {
+                    "npm",
+                    "pnpm",
+                    "yarn",
+                    "make",
+                    "gmake",
+                    "just",
+                    "task",
+                    "go-task",
+                }
+                if literal_script or interpreter_script or task_call:
+                    requirements.append(f"PROJECT_CALL:{job_id}:{index}:{' '.join(tokens)}")
+    return tuple(sorted(set(requirements)))
+
+
 class StaticWorkflowResolver:
     """Resolve literal indirect calls at an already pinned checkout."""
 

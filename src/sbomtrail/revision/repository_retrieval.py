@@ -142,7 +142,7 @@ class GitHubRepositorySnapshotClient:
                     continue
                 return _indeterminate(requested_identity, normalized, "TRANSPORT_FAILURE", "")
             completed = self._now()
-            record_id = self.cache.store(
+            record_id, _body_sha256 = self.cache.store(
                 method="POST",
                 url=str(response.request.url.copy_with(query=None)),
                 request_parameters={

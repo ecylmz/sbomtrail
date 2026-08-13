@@ -7,17 +7,45 @@ import subprocess
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+import pytest
+
 from sbomtrail.revision.repository_acquisition import (
+    GENERATOR_REPOSITORY_ROLE,
+    PUBLIC_MIRROR_REPOSITORY_ROLE,
+    PUBLIC_MIRROR_REVISION_STATUS,
     AcquisitionFailure,
     AcquisitionState,
+    CodeProvenance,
+    CodeProvenanceError,
+    CodeProvenanceFailure,
+    EvidencePathError,
     RepositoryAcquisitionRequest,
+    SourceFileHash,
     acquire_repository,
+    capture_code_provenance,
+    code_provenance_from_payload,
     load_local_git_contract,
     node_cache_key,
+    validate_run_id,
+    verify_recorded_code_provenance,
     write_acquisition_run_summary,
 )
 
 CODE_COMMIT = "a" * 40
+
+
+def _provenance() -> CodeProvenance:
+    files = (SourceFileHash("scientific.py", "b" * 64),)
+    bundle = hashlib.sha256(b'{"scientific.py":"' + b"b" * 64 + b'"}\n').hexdigest()
+    return CodeProvenance(
+        generator_repository_role=GENERATOR_REPOSITORY_ROLE,
+        generator_code_commit=CODE_COMMIT,
+        generator_source_files=files,
+        generator_source_bundle_sha256=bundle,
+        public_mirror_repository_role=PUBLIC_MIRROR_REPOSITORY_ROLE,
+        public_mirror_revision=None,
+        public_mirror_revision_status=PUBLIC_MIRROR_REVISION_STATUS,
+    )
 
 
 class _Clock:
@@ -80,6 +108,24 @@ def _request(remote: Path, tip: str, blob: str) -> RepositoryAcquisitionRequest:
     )
 
 
+def _generator_fixture(tmp_path: Path) -> tuple[Path, str]:
+    root = tmp_path / "generator"
+    _git("init", "--initial-branch=main", str(root))
+    environment = os.environ.copy()
+    environment.update(
+        {
+            "GIT_AUTHOR_NAME": "Test Author",
+            "GIT_AUTHOR_EMAIL": "author@example.test",
+            "GIT_COMMITTER_NAME": "Test Committer",
+            "GIT_COMMITTER_EMAIL": "committer@example.test",
+        }
+    )
+    (root / "scientific.py").write_text("VALUE = 1\n")
+    _git("add", "scientific.py", cwd=root, env=environment)
+    _git("commit", "-m", "freeze source", cwd=root, env=environment)
+    return root, _git("rev-parse", "HEAD", cwd=root)
+
+
 def test_contract_and_node_cache_key_follow_frozen_methodology() -> None:
     path = Path("configs/revision_v1/methodology.yaml")
     contract = load_local_git_contract(path)
@@ -93,6 +139,90 @@ def test_contract_and_node_cache_key_follow_frozen_methodology() -> None:
     assert node_cache_key("R_fixture_node") == hashlib.sha256(b"R_fixture_node").hexdigest()
 
 
+def test_run_id_and_tip_are_rejected_before_path_or_repository_mutation(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="run_id must match"):
+        validate_run_id("../escape")
+    request = RepositoryAcquisitionRequest(
+        github_node_id="R_invalid",
+        canonical_repository="fixture/invalid",
+        default_branch="main",
+        pinned_default_tip_sha="A" * 40,
+        remote_url="https://github.com/fixture/invalid.git",
+    )
+    with pytest.raises(ValueError, match="lowercase 40-character"):
+        acquire_repository(
+            request,
+            cache_root=tmp_path / "cache",
+            run_id="valid-run",
+            contract=load_local_git_contract(Path("configs/revision_v1/methodology.yaml")),
+            source_snapshot_sha256="a" * 64,
+            code_provenance=_provenance(),
+        )
+    assert not (tmp_path / "cache").exists()
+
+
+def test_code_provenance_requires_existing_clean_commit(tmp_path: Path) -> None:
+    root, commit = _generator_fixture(tmp_path)
+    provenance = capture_code_provenance(root, ("scientific.py",), code_commit=commit)
+    assert provenance.generator_code_commit == commit
+    assert provenance.generator_repository_role == GENERATOR_REPOSITORY_ROLE
+    assert provenance.public_mirror_repository_role == PUBLIC_MIRROR_REPOSITORY_ROLE
+    with pytest.raises(CodeProvenanceError) as missing:
+        capture_code_provenance(root, ("scientific.py",), code_commit="f" * 40)
+    assert missing.value.reason is CodeProvenanceFailure.COMMIT_NOT_FOUND
+    (root / "scientific.py").write_text("VALUE = 2\n")
+    with pytest.raises(CodeProvenanceError) as dirty:
+        capture_code_provenance(root, ("scientific.py",), code_commit=commit)
+    assert dirty.value.reason is CodeProvenanceFailure.SOURCE_TREE_DIRTY
+
+
+def test_recorded_source_hash_tamper_is_rejected(tmp_path: Path) -> None:
+    root, commit = _generator_fixture(tmp_path)
+    provenance = capture_code_provenance(root, ("scientific.py",), code_commit=commit)
+    payload = provenance.payload()
+    payload["generator_source_files_sha256"] = {"scientific.py": "0" * 64}
+    payload["generator_source_bundle_sha256"] = hashlib.sha256(
+        b'{"scientific.py":"' + b"0" * 64 + b'"}\n'
+    ).hexdigest()
+    tampered = code_provenance_from_payload(payload)
+    with pytest.raises(CodeProvenanceError) as error:
+        verify_recorded_code_provenance(root, tampered, expected_paths=("scientific.py",))
+    assert error.value.reason is CodeProvenanceFailure.SOURCE_HASH_MISMATCH
+
+
+def test_provenance_rejects_noncanonical_hash_and_invented_public_revision() -> None:
+    payload = _provenance().payload()
+    payload["generator_source_files_sha256"] = {"scientific.py": "G" * 64}
+    with pytest.raises(CodeProvenanceError) as invalid_hash:
+        code_provenance_from_payload(payload)
+    assert invalid_hash.value.reason is CodeProvenanceFailure.SOURCE_HASH_MISMATCH
+
+    payload = _provenance().payload()
+    payload["public_mirror_revision"] = "c" * 40
+    with pytest.raises(CodeProvenanceError) as invented_revision:
+        code_provenance_from_payload(payload)
+    assert invented_revision.value.reason is CodeProvenanceFailure.INVALID_SOURCE_PATH
+
+
+def test_symlinked_cache_root_is_rejected_before_acquisition(tmp_path: Path) -> None:
+    remote, tip, blob, _ = _remote_fixture(tmp_path)
+    real_cache = tmp_path / "real-cache"
+    real_cache.mkdir()
+    linked_cache = tmp_path / "linked-cache"
+    linked_cache.symlink_to(real_cache, target_is_directory=True)
+    with pytest.raises(EvidencePathError, match="cache root is a symlink"):
+        acquire_repository(
+            _request(remote, tip, blob),
+            cache_root=linked_cache,
+            run_id="symlink-run",
+            contract=load_local_git_contract(Path("configs/revision_v1/methodology.yaml")),
+            source_snapshot_sha256="a" * 64,
+            code_provenance=_provenance(),
+            now=_Clock(),
+        )
+    assert not any(real_cache.iterdir())
+
+
 def test_exact_tip_acquisition_is_complete_immutable_and_resumable(tmp_path: Path) -> None:
     remote, tip, blob, expected_commit_count = _remote_fixture(tmp_path)
     contract = load_local_git_contract(Path("configs/revision_v1/methodology.yaml"))
@@ -104,7 +234,7 @@ def test_exact_tip_acquisition_is_complete_immutable_and_resumable(tmp_path: Pat
         run_id="fixture-run",
         contract=contract,
         source_snapshot_sha256="a" * 64,
-        code_commit=CODE_COMMIT,
+        code_provenance=_provenance(),
         token=secret,
         now=_Clock(),
     )
@@ -136,7 +266,7 @@ def test_exact_tip_acquisition_is_complete_immutable_and_resumable(tmp_path: Pat
         run_id="fixture-run",
         contract=contract,
         source_snapshot_path=snapshot,
-        code_commit=CODE_COMMIT,
+        code_provenance=_provenance(),
         results=(first,),
     )
     summary = json.loads(summary_path.read_text())
@@ -152,7 +282,7 @@ def test_exact_tip_acquisition_is_complete_immutable_and_resumable(tmp_path: Pat
         run_id="fixture-run",
         contract=contract,
         source_snapshot_sha256="a" * 64,
-        code_commit=CODE_COMMIT,
+        code_provenance=_provenance(),
         token=secret,
         now=_Clock(),
     )
@@ -178,7 +308,7 @@ def test_missing_required_examined_object_is_indeterminate(tmp_path: Path) -> No
         run_id="missing-object",
         contract=contract,
         source_snapshot_sha256="b" * 64,
-        code_commit=CODE_COMMIT,
+        code_provenance=_provenance(),
         now=_Clock(),
     )
     assert result.state is AcquisitionState.INDETERMINATE
@@ -200,7 +330,7 @@ def test_shallow_cache_is_indeterminate_and_preserves_completed_check_state(
         run_id="complete-run",
         contract=contract,
         source_snapshot_sha256="c" * 64,
-        code_commit=CODE_COMMIT,
+        code_provenance=_provenance(),
         now=_Clock(),
     )
     (complete.repository_path / "shallow").write_text(f"{tip}\n")
@@ -210,7 +340,7 @@ def test_shallow_cache_is_indeterminate_and_preserves_completed_check_state(
         run_id="shallow-run",
         contract=contract,
         source_snapshot_sha256="c" * 64,
-        code_commit=CODE_COMMIT,
+        code_provenance=_provenance(),
         now=_Clock(),
     )
     assert result.state is AcquisitionState.INDETERMINATE

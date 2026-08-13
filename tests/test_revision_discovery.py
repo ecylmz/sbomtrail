@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 from sbomtrail.revision.discovery import (
+    DiscoveryConfigError,
     PaginationCompleteness,
     PaginationReceipt,
     PartitionAction,
@@ -36,6 +37,22 @@ def test_config_load_is_immutable_and_byte_identified() -> None:
     assert tuple(config.query_by_id) == tuple(query.query_id for query in config.queries)
     with pytest.raises(TypeError):
         config.query_by_id["new"] = config.queries[0]  # type: ignore[index]
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "message"),
+    [
+        ("id: wf_microsoft_repo", "id: ../escape", "safe discovery identifier"),
+        ("endpoint: /search/code", "endpoint: https://example.test/steal", "frozen"),
+    ],
+)
+def test_config_rejects_unsafe_query_ids_and_non_github_endpoint(
+    tmp_path: Path, old: str, new: str, message: str
+) -> None:
+    path = tmp_path / "config.yaml"
+    path.write_text(CONFIG.read_text(encoding="utf-8").replace(old, new), encoding="utf-8")
+    with pytest.raises(DiscoveryConfigError, match=message):
+        load_discovery_config(path)
 
 
 @pytest.mark.parametrize(

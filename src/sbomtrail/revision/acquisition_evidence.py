@@ -15,20 +15,29 @@ import polars as pl
 
 from sbomtrail.io import sha256_file
 from sbomtrail.revision.repository_acquisition import (
+    ACQUISITION_PROVENANCE_SCHEMA_VERSION,
+    ACQUISITION_SOURCE_BUNDLE_PATHS,
+    PUBLIC_MATERIALIZER_SOURCE_BUNDLE_PATHS,
     AcquisitionFailure,
     AcquisitionState,
+    CodeProvenance,
+    EvidencePathError,
     LocalGitContract,
+    code_provenance_from_payload,
+    contained_evidence_path,
     load_local_git_contract,
     node_cache_key,
+    validate_git_sha1,
+    validate_run_id,
+    validate_sha256,
+    verify_recorded_code_provenance,
 )
 
 _CHECK_COLUMNS = {
     "pinned_tip_resolves": "check_pinned_tip_resolves",
     "is_shallow_repository_is_false": "check_non_shallow",
     "complete_default_tip_ancestry_rev_list": "check_complete_ancestry",
-    "every_scientifically_examined_tree_and_blob_resolves": (
-        "check_examined_objects_resolve"
-    ),
+    "every_scientifically_examined_tree_and_blob_resolves": ("check_examined_objects_resolve"),
     "git_fsck_connectivity_only_passes": "check_connectivity_fsck",
 }
 
@@ -51,7 +60,11 @@ ACQUISITION_EVIDENCE_SCHEMA: Mapping[str, type[pl.DataType]] = {
     "check_connectivity_fsck": pl.Boolean,
     "source_snapshot_sha256": pl.String,
     "methodology_sha256": pl.String,
-    "code_commit": pl.String,
+    "generator_repository_role": pl.String,
+    "generator_code_commit": pl.String,
+    "generator_source_bundle_sha256": pl.String,
+    "public_mirror_repository_role": pl.String,
+    "public_mirror_revision": pl.String,
     "access_profile": pl.String,
     "access_profile_sha256": pl.String,
     "acquisition_manifest_sha256": pl.String,
@@ -69,8 +82,13 @@ def _canonical_json(value: object) -> bytes:
 
 def _write_immutable(path: Path, content: bytes) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
+    if path.is_symlink():
+        raise AcquisitionEvidenceError(f"immutable public-evidence path is a symlink: {path}")
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
+    if hasattr(os, "O_NOFOLLOW"):
+        flags |= os.O_NOFOLLOW
     try:
-        descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644)
+        descriptor = os.open(path, flags, 0o644)
     except FileExistsError:
         if path.read_bytes() != content:
             raise AcquisitionEvidenceError(f"immutable public-evidence collision: {path}") from None
@@ -113,6 +131,10 @@ def _eligible_snapshots(path: Path) -> dict[tuple[str, str], dict[str, str]]:
                     f"eligible repository snapshot has no usable {field}"
                 )
             values[field] = value
+        try:
+            validate_git_sha1(values["pinned_default_tip_sha"], field="pinned_default_tip_sha")
+        except ValueError as error:
+            raise AcquisitionEvidenceError(str(error)) from error
         key = (values["github_node_id"], values["pinned_default_tip_sha"])
         if key in expected:
             raise AcquisitionEvidenceError(f"duplicate eligible node/tip in source snapshot: {key}")
@@ -128,10 +150,10 @@ def _contained_relative_path(cache_root: Path, value: object) -> tuple[Path, str
     relative = Path(value)
     if relative.is_absolute() or ".." in relative.parts:
         raise AcquisitionEvidenceError("summary manifest path escapes the acquisition cache")
-    root = cache_root.resolve()
-    resolved = (root / relative).resolve()
-    if not resolved.is_relative_to(root):
-        raise AcquisitionEvidenceError("summary manifest path escapes the acquisition cache")
+    try:
+        resolved = contained_evidence_path(cache_root, cache_root / relative, expected="file")
+    except EvidencePathError as error:
+        raise AcquisitionEvidenceError(str(error)) from error
     return resolved, relative.as_posix()
 
 
@@ -162,23 +184,31 @@ def _count(values: Sequence[str]) -> dict[str, int]:
     return dict(sorted(result.items()))
 
 
+def _source_hash(provenance: CodeProvenance, path: str) -> str:
+    hashes = {item.path: item.sha256 for item in provenance.generator_source_files}
+    try:
+        return hashes[path]
+    except KeyError as error:
+        raise AcquisitionEvidenceError(f"source bundle lacks required path: {path}") from error
+
+
 def _validate_common_fields(
     record: Mapping[str, Any],
     *,
     run_id: str,
     contract: LocalGitContract,
     source_sha: str,
-    code_commit: str,
+    code_provenance: CodeProvenance,
     node_id: str,
     tip: str,
 ) -> None:
     expected = {
-        "schema_version": 1,
+        "schema_version": ACQUISITION_PROVENANCE_SCHEMA_VERSION,
         "run_id": run_id,
         "methodology_sha256": contract.methodology_sha256,
         "access_profile": contract.access_profile,
         "source_snapshot_sha256": source_sha,
-        "code_commit": code_commit,
+        "code_provenance": code_provenance.payload(),
         "github_node_id": node_id,
         "pinned_default_tip_sha": tip,
     }
@@ -195,7 +225,7 @@ def _evidence_row(
     expected: Mapping[str, str],
     manifest_sha: str,
     source_sha: str,
-    code_commit: str,
+    code_provenance: CodeProvenance,
     contract: LocalGitContract,
 ) -> dict[str, object]:
     node_id = expected["github_node_id"]
@@ -247,10 +277,13 @@ def _evidence_row(
     if not valid_count:
         raise AcquisitionEvidenceError("manifest has an invalid ancestry commit count")
     ancestry_sha = manifest.get("ancestry_sha256")
-    if ancestry_sha is not None and (
-        not isinstance(ancestry_sha, str) or len(ancestry_sha) != 64
-    ):
-        raise AcquisitionEvidenceError("manifest has an invalid ancestry SHA-256")
+    if ancestry_sha is not None:
+        if not isinstance(ancestry_sha, str):
+            raise AcquisitionEvidenceError("manifest has an invalid ancestry SHA-256")
+        try:
+            validate_sha256(ancestry_sha, field="ancestry_sha256")
+        except ValueError as error:
+            raise AcquisitionEvidenceError(str(error)) from error
     resolved_tip = manifest.get("resolved_tip")
     if resolved_tip is not None and not isinstance(resolved_tip, str):
         raise AcquisitionEvidenceError("manifest has an invalid resolved tip")
@@ -273,7 +306,11 @@ def _evidence_row(
         "ancestry_sha256": ancestry_sha,
         "source_snapshot_sha256": source_sha,
         "methodology_sha256": contract.methodology_sha256,
-        "code_commit": code_commit,
+        "generator_repository_role": code_provenance.generator_repository_role,
+        "generator_code_commit": code_provenance.generator_code_commit,
+        "generator_source_bundle_sha256": (code_provenance.generator_source_bundle_sha256),
+        "public_mirror_repository_role": code_provenance.public_mirror_repository_role,
+        "public_mirror_revision": code_provenance.public_mirror_revision,
         "access_profile": contract.access_profile,
         "access_profile_sha256": hashlib.sha256(contract.access_profile.encode()).hexdigest(),
         "acquisition_manifest_sha256": manifest_sha,
@@ -289,9 +326,24 @@ def validate_acquisition_run(
     methodology_path: Path,
     cache_root: Path,
     summary_path: Path,
+    generator_repository_root: Path,
+    materializer_code_provenance: CodeProvenance,
 ) -> tuple[pl.DataFrame, dict[str, object]]:
     """Validate a whole run and return only the allowlisted public evidence."""
 
+    try:
+        cache_root = contained_evidence_path(cache_root, cache_root, expected="directory")
+        summary_path = contained_evidence_path(cache_root, summary_path, expected="file")
+        methodology_path = contained_evidence_path(
+            methodology_path.parent, methodology_path, expected="file"
+        )
+        repository_snapshot_path = contained_evidence_path(
+            repository_snapshot_path.parent,
+            repository_snapshot_path,
+            expected="file",
+        )
+    except EvidencePathError as error:
+        raise AcquisitionEvidenceError(str(error)) from error
     contract = load_local_git_contract(methodology_path)
     if contract.access_profile != "public_unauthenticated_only":
         raise AcquisitionEvidenceError("only public_unauthenticated_only may be released")
@@ -301,17 +353,36 @@ def validate_acquisition_run(
     summary_sha = hashlib.sha256(summary_bytes).hexdigest()
     summary = _read_json(summary_path)
     run_id = summary.get("run_id")
-    if not isinstance(run_id, str) or not run_id:
+    if not isinstance(run_id, str):
         raise AcquisitionEvidenceError("run summary lacks a run_id")
-    code_commit = summary.get("code_commit")
-    if (
-        not isinstance(code_commit, str)
-        or len(code_commit) != 40
-        or any(character not in "0123456789abcdef" for character in code_commit)
-    ):
-        raise AcquisitionEvidenceError("run summary lacks a valid code_commit")
+    try:
+        validate_run_id(run_id)
+    except ValueError as error:
+        raise AcquisitionEvidenceError(str(error)) from error
+    expected_summary_path = cache_root / "runs" / run_id / "summary.json"
+    if summary_path != expected_summary_path:
+        raise AcquisitionEvidenceError("summary path differs from its validated run_id path")
+    try:
+        code_provenance = code_provenance_from_payload(summary.get("code_provenance"))
+        verify_recorded_code_provenance(
+            generator_repository_root,
+            code_provenance,
+            expected_paths=ACQUISITION_SOURCE_BUNDLE_PATHS,
+        )
+        parsed_materializer = code_provenance_from_payload(materializer_code_provenance.payload())
+        if tuple(item.path for item in parsed_materializer.generator_source_files) != tuple(
+            sorted(PUBLIC_MATERIALIZER_SOURCE_BUNDLE_PATHS)
+        ):
+            raise AcquisitionEvidenceError("materializer source bundle path set mismatch")
+        verify_recorded_code_provenance(
+            generator_repository_root,
+            parsed_materializer,
+            expected_paths=PUBLIC_MATERIALIZER_SOURCE_BUNDLE_PATHS,
+        )
+    except (RuntimeError, ValueError) as error:
+        raise AcquisitionEvidenceError(f"diagnostic_only_pre_hardening: {error}") from error
     summary_expected = {
-        "schema_version": 1,
+        "schema_version": ACQUISITION_PROVENANCE_SCHEMA_VERSION,
         "methodology_sha256": contract.methodology_sha256,
         "access_profile": contract.access_profile,
         "source_snapshot_sha256": source_sha,
@@ -320,6 +391,15 @@ def validate_acquisition_run(
     mismatch = [key for key, value in summary_expected.items() if summary.get(key) != value]
     if mismatch:
         raise AcquisitionEvidenceError(f"partial or mixed run summary fields: {sorted(mismatch)}")
+    methodology_bundle_path = "configs/revision_v1/methodology.yaml"
+    if _source_hash(code_provenance, methodology_bundle_path) != contract.methodology_sha256:
+        raise AcquisitionEvidenceError(
+            "acquisition source bundle does not authenticate the frozen methodology"
+        )
+    if _source_hash(parsed_materializer, methodology_bundle_path) != contract.methodology_sha256:
+        raise AcquisitionEvidenceError(
+            "materializer source bundle does not authenticate the frozen methodology"
+        )
     entries = summary.get("manifests")
     if not isinstance(entries, list) or len(entries) != len(expected):
         raise AcquisitionEvidenceError("run summary does not cover every eligible node/tip")
@@ -354,24 +434,29 @@ def validate_acquisition_run(
             run_id=run_id,
             contract=contract,
             source_sha=source_sha,
-            code_commit=code_commit,
+            code_provenance=code_provenance,
             node_id=node_id,
             tip=tip,
         )
         cache_key = node_cache_key(node_id)
+        expected_manifest_relative = f"runs/{run_id}/manifests/{cache_key}-{tip}.json"
+        if manifest_relative != expected_manifest_relative:
+            raise AcquisitionEvidenceError("manifest path differs from its node/tip run path")
         expected_pinned_ref = f"refs/sbomtrail/pinned/{tip}"
         if entry.get("cache_key") != cache_key or entry.get("pinned_ref") != expected_pinned_ref:
             raise AcquisitionEvidenceError("run summary cache key or pinned ref mismatch")
-        checkpoint_path = (
-            cache_root / "runs" / run_id / "checkpoints" / f"{cache_key}-{tip}.json"
-        )
+        checkpoint_path = cache_root / "runs" / run_id / "checkpoints" / f"{cache_key}-{tip}.json"
+        try:
+            checkpoint_path = contained_evidence_path(cache_root, checkpoint_path, expected="file")
+        except EvidencePathError as error:
+            raise AcquisitionEvidenceError(str(error)) from error
         checkpoint = _read_json(checkpoint_path)
         _validate_common_fields(
             checkpoint,
             run_id=run_id,
             contract=contract,
             source_sha=source_sha,
-            code_commit=code_commit,
+            code_provenance=code_provenance,
             node_id=node_id,
             tip=tip,
         )
@@ -386,9 +471,21 @@ def validate_acquisition_run(
             expected=expected[key],
             manifest_sha=manifest_sha,
             source_sha=source_sha,
-            code_commit=code_commit,
+            code_provenance=code_provenance,
             contract=contract,
         )
+        repository_relative = manifest.get("repository_path")
+        expected_repository_relative = f"repositories/{cache_key}.git"
+        if repository_relative != expected_repository_relative:
+            raise AcquisitionEvidenceError("manifest repository evidence path mismatch")
+        try:
+            contained_evidence_path(
+                cache_root,
+                cache_root / expected_repository_relative,
+                expected="directory",
+            )
+        except EvidencePathError as error:
+            raise AcquisitionEvidenceError(str(error)) from error
         rows.append(row)
         states.append(str(row["state"]))
         if row["failure_reason"] is not None:
@@ -408,10 +505,11 @@ def validate_acquisition_run(
         strict=True,
     ).sort(["github_node_id", "pinned_default_tip_sha"])
     provenance: dict[str, object] = {
-        "schema_version": 1,
+        "schema_version": ACQUISITION_PROVENANCE_SCHEMA_VERSION,
         "source_snapshot_sha256": source_sha,
         "methodology_sha256": contract.methodology_sha256,
-        "code_commit": code_commit,
+        "acquisition_code_provenance": code_provenance.payload(),
+        "materializer_code_provenance": materializer_code_provenance.payload(),
         "access_profile": contract.access_profile,
         "access_profile_sha256": hashlib.sha256(contract.access_profile.encode()).hexdigest(),
         "acquisition_summary_sha256": summary_sha,
@@ -429,6 +527,8 @@ def materialize_acquisition_evidence(
     cache_root: Path,
     summary_path: Path,
     output_directory: Path,
+    generator_repository_root: Path,
+    materializer_code_provenance: CodeProvenance,
 ) -> dict[str, str]:
     """Write deterministic sanitized Parquet evidence and a timestamp-free manifest."""
 
@@ -437,8 +537,18 @@ def materialize_acquisition_evidence(
         methodology_path=methodology_path,
         cache_root=cache_root,
         summary_path=summary_path,
+        generator_repository_root=generator_repository_root,
+        materializer_code_provenance=materializer_code_provenance,
     )
+    if output_directory.is_symlink():
+        raise AcquisitionEvidenceError("public evidence output directory is a symlink")
     output_directory.mkdir(parents=True, exist_ok=True)
+    try:
+        output_directory = contained_evidence_path(
+            output_directory, output_directory, expected="directory"
+        )
+    except EvidencePathError as error:
+        raise AcquisitionEvidenceError(str(error)) from error
     parquet_path = output_directory / "git_acquisition_evidence.parquet"
     temporary: Path | None = None
     try:

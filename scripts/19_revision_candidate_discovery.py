@@ -8,6 +8,7 @@ import os
 from dataclasses import asdict
 from pathlib import Path
 
+from sbomtrail.config import find_repository_root
 from sbomtrail.logging import configure_logging
 from sbomtrail.revision.discovery import load_discovery_config
 from sbomtrail.revision.github_discovery import (
@@ -16,6 +17,7 @@ from sbomtrail.revision.github_discovery import (
     GitHubCodeSearchClient,
     GitHubDiscoveryOrchestrator,
     ImmutableResponseCache,
+    build_discovery_run_identity,
 )
 
 
@@ -26,6 +28,7 @@ def parse_args() -> argparse.Namespace:
         type=Path,
         default=Path("configs/revision_v1/discovery_queries.yaml"),
     )
+    parser.add_argument("--run-id")
     parser.add_argument(
         "--cache",
         type=Path,
@@ -51,9 +54,17 @@ def main() -> int:
     token = os.environ.get("GITHUB_TOKEN")
     if not token:
         raise SystemExit("GITHUB_TOKEN is required only with --execute")
+    if not args.run_id:
+        raise SystemExit("--run-id is required with --execute")
+    identity = build_discovery_run_identity(
+        repository_root=find_repository_root(), config=config, run_id=args.run_id
+    )
+    run_root = args.cache / "runs" / args.run_id
     with ExclusiveDiscoveryRunLock(args.cache):
-        cache = ImmutableResponseCache(args.cache)
-        checkpoints = DiscoveryCheckpointStore(args.cache / "checkpoints", config.sha256)
+        cache = ImmutableResponseCache(run_root)
+        checkpoints = DiscoveryCheckpointStore(
+            run_root / "checkpoints", config.sha256, identity
+        )
         with GitHubCodeSearchClient(
             token=token,
             api_version=config.github_api_version,

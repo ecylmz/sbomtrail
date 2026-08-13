@@ -12,9 +12,11 @@ import fcntl
 import hashlib
 import json
 import os
+import re
+import subprocess
 import time
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime
 from enum import StrEnum
 from pathlib import Path
@@ -23,6 +25,7 @@ from typing import Any
 import httpx
 
 from .discovery import (
+    SAFE_DISCOVERY_ID,
     DiscoveryConfig,
     DriftComparison,
     MembershipDiagnostics,
@@ -41,6 +44,89 @@ from .discovery import (
 
 _RETRYABLE_STATUS = frozenset({429, 500, 502, 503, 504})
 _ACCEPT = "application/vnd.github+json"
+_SHA1 = re.compile(r"[0-9a-f]{40}\Z")
+_SHA256 = re.compile(r"[0-9a-f]{64}\Z")
+DISCOVERY_SOURCE_PATHS: tuple[str, ...] = (
+    "configs/revision_v1/discovery_queries.yaml",
+    "scripts/19_revision_candidate_discovery.py",
+    "src/sbomtrail/revision/discovery.py",
+    "src/sbomtrail/revision/github_discovery.py",
+)
+
+
+@dataclass(frozen=True)
+class DiscoveryRunIdentity:
+    """One coherent generating session for schema-v3 checkpoints."""
+
+    run_id: str
+    config_sha256: str
+    code_commit: str
+    source_tree_sha256: str
+
+    @property
+    def identity_sha256(self) -> str:
+        return hashlib.sha256(
+            _canonical_json(
+                {
+                    "run_id": self.run_id,
+                    "config_sha256": self.config_sha256,
+                    "code_commit": self.code_commit,
+                    "source_tree_sha256": self.source_tree_sha256,
+                }
+            )
+        ).hexdigest()
+
+
+@dataclass(frozen=True)
+class ReceiptLink:
+    record_id: str
+    body_sha256: str
+    query_id: str
+    partition_id: str
+    page: int
+    role: str
+    phase: str
+    semantic_attempt: int
+    transport_attempt: int
+
+
+def build_discovery_run_identity(
+    *, repository_root: Path, config: DiscoveryConfig, run_id: str
+) -> DiscoveryRunIdentity:
+    """Authenticate the clean allowlisted source bundle used by a live run."""
+    if not SAFE_DISCOVERY_ID.fullmatch(run_id):
+        raise RuntimeError("run_id violates the safe discovery identifier contract")
+    root = repository_root.resolve()
+    code_commit = subprocess.run(
+        ["git", "rev-parse", "HEAD"],
+        cwd=root,
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+    if not _SHA1.fullmatch(code_commit):
+        raise RuntimeError("discovery generating commit is not a lowercase Git SHA-1")
+    subprocess.run(
+        ["git", "cat-file", "-e", f"{code_commit}^{{commit}}"],
+        cwd=root,
+        check=True,
+        capture_output=True,
+    )
+    for command in (
+        ["git", "diff", "--quiet", "HEAD", "--", *DISCOVERY_SOURCE_PATHS],
+        ["git", "diff", "--cached", "--quiet", "HEAD", "--", *DISCOVERY_SOURCE_PATHS],
+    ):
+        completed = subprocess.run(command, cwd=root, check=False)
+        if completed.returncode != 0:
+            raise RuntimeError("discovery source bundle is dirty relative to generating commit")
+    files: list[dict[str, str]] = []
+    for relative in DISCOVERY_SOURCE_PATHS:
+        path = root / relative
+        if not path.is_file() or path.is_symlink():
+            raise RuntimeError(f"discovery source bundle path is unavailable: {relative}")
+        files.append({"path": relative, "sha256": hashlib.sha256(path.read_bytes()).hexdigest()})
+    source_tree_sha256 = hashlib.sha256(_canonical_json(files)).hexdigest()
+    return DiscoveryRunIdentity(run_id, config.sha256, code_commit, source_tree_sha256)
 
 
 class RetrievalFailureKind(StrEnum):
@@ -109,6 +195,8 @@ class CachedJsonResponse:
     status_code: int
     etag: str | None
     record_id: str
+    body_sha256: str
+    attempts: tuple[tuple[str, str, int], ...]
 
 
 def _utc_now() -> datetime:
@@ -124,6 +212,8 @@ def _write_immutable(path: Path, content: bytes) -> None:
     """Create *path* once, accepting only byte-identical replay."""
 
     path.parent.mkdir(parents=True, exist_ok=True)
+    if path.is_symlink() or any(parent.is_symlink() for parent in path.parents):
+        raise RuntimeError(f"immutable cache path contains a symlink: {path}")
     try:
         descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644)
     except FileExistsError:
@@ -156,7 +246,7 @@ class ImmutableResponseCache:
         started_at: datetime,
         completed_at: datetime,
         response: httpx.Response,
-    ) -> str:
+    ) -> tuple[str, str]:
         body = response.content
         body_sha256 = hashlib.sha256(body).hexdigest()
         identity = {
@@ -190,7 +280,7 @@ class ImmutableResponseCache:
         _write_immutable(
             self.root / "requests" / f"{record_id}.json", _canonical_json(manifest)
         )
-        return record_id
+        return record_id, body_sha256
 
 
 class GitHubCodeSearchClient:
@@ -248,6 +338,7 @@ class GitHubCodeSearchClient:
     ) -> CachedJsonResponse:
         attempts = len(self.retry_schedule_seconds) + 1
         last_failure: RetrievalFailure | None = None
+        stored_attempts: list[tuple[str, str, int]] = []
         for attempt in range(attempts):
             started_at = self._now()
             try:
@@ -265,7 +356,7 @@ class GitHubCodeSearchClient:
                     continue
                 raise GitHubRetrievalError(last_failure) from error
             completed_at = self._now()
-            record_id = self.cache.store(
+            record_id, body_sha256 = self.cache.store(
                 method="GET",
                 url=str(response.request.url.copy_with(query=None)),
                 request_parameters=parameters,
@@ -274,6 +365,7 @@ class GitHubCodeSearchClient:
                 completed_at=completed_at,
                 response=response,
             )
+            stored_attempts.append((record_id, body_sha256, attempt))
             if self._retryable(response):
                 last_failure = RetrievalFailure(
                     RetrievalFailureKind.HTTP,
@@ -323,7 +415,12 @@ class GitHubCodeSearchClient:
                     )
                 )
             return CachedJsonResponse(
-                payload, response.status_code, response.headers.get("etag"), record_id
+                payload,
+                response.status_code,
+                response.headers.get("etag"),
+                record_id,
+                body_sha256,
+                tuple(stored_attempts),
             )
         assert last_failure is not None
         raise GitHubRetrievalError(last_failure)
@@ -381,6 +478,7 @@ class QueryRetrieval:
     end_boundaries: tuple[SearchBoundarySnapshot, ...]
     drift: DriftComparison
     failures: tuple[RetrievalFailure, ...]
+    receipt_lineage: tuple[ReceiptLink, ...] = ()
 
     @property
     def complete(self) -> bool:
@@ -405,12 +503,21 @@ class DiscoveryRetrievalResult:
 class DiscoveryCheckpointStore:
     """Immutable per-query checkpoints for safe resumable long searches."""
 
-    def __init__(self, root: Path, config_sha256: str) -> None:
+    def __init__(
+        self,
+        root: Path,
+        config_sha256: str,
+        run_identity: DiscoveryRunIdentity | None = None,
+    ) -> None:
         self.root = root
         self.config_sha256 = config_sha256
+        self.run_identity = run_identity
 
     def save(self, query: QueryRetrieval) -> None:
         if not query.complete:
+            return
+        if self.run_identity is not None:
+            self._save_v3(query)
             return
         payload = {
             "schema_version": 2,
@@ -451,14 +558,77 @@ class DiscoveryCheckpointStore:
             _canonical_json(payload),
         )
 
+    def _save_v3(self, query: QueryRetrieval) -> None:
+        identity = self.run_identity
+        assert identity is not None
+        if not query.receipt_lineage:
+            raise RuntimeError("schema-v3 checkpoint requires exact receipt lineage")
+        payload = {
+            "schema_version": 3,
+            "run_id": identity.run_id,
+            "run_identity_sha256": identity.identity_sha256,
+            "config_sha256": identity.config_sha256,
+            "code_commit": identity.code_commit,
+            "source_tree_sha256": identity.source_tree_sha256,
+            "query_id": query.query_id,
+            "memberships": [asdict(row) for row in query.memberships],
+            "start_boundaries": [
+                {
+                    "partition_id": row.partition_id,
+                    "total_count": row.total_count,
+                    "blob_keys": row.blob_keys,
+                }
+                for row in query.start_boundaries
+            ],
+            "end_boundaries": [
+                {
+                    "partition_id": row.partition_id,
+                    "total_count": row.total_count,
+                    "blob_keys": row.blob_keys,
+                }
+                for row in query.end_boundaries
+            ],
+            "receipt_lineage": [asdict(row) for row in query.receipt_lineage],
+        }
+        _write_immutable(self.root / f"{query.query_id}.json", _canonical_json(payload))
+
+    def finalize(self, queries: Sequence[QueryRetrieval]) -> Path:
+        """Write the one immutable v3 run root enumerating checkpoint hashes."""
+        identity = self.run_identity
+        if identity is None:
+            raise RuntimeError("legacy checkpoint store cannot finalize a schema-v3 run")
+        checkpoint_hashes: dict[str, str] = {}
+        for query in queries:
+            path = self.root / f"{query.query_id}.json"
+            if not path.is_file():
+                raise RuntimeError(f"cannot finalize without checkpoint: {query.query_id}")
+            checkpoint_hashes[query.query_id] = hashlib.sha256(path.read_bytes()).hexdigest()
+        manifest = {
+            "schema_version": 3,
+            "run_id": identity.run_id,
+            "run_identity_sha256": identity.identity_sha256,
+            "config_sha256": identity.config_sha256,
+            "code_commit": identity.code_commit,
+            "source_tree_sha256": identity.source_tree_sha256,
+            "ordered_query_ids": [query.query_id for query in queries],
+            "checkpoint_sha256": checkpoint_hashes,
+        }
+        path = self.root.parent / "run_manifest.json"
+        _write_immutable(path, _canonical_json(manifest))
+        return path
+
     def load(self, query: QueryDefinition) -> QueryRetrieval | None:
         path = self.root / f"{query.query_id}.json"
         if not path.is_file():
             return None
         payload = json.loads(path.read_text(encoding="utf-8"))
+        schema_version = payload.get("schema_version")
+        if schema_version not in {2, 3}:
+            raise RuntimeError(f"checkpoint contract mismatch: {path}")
+        if self.run_identity is not None and schema_version != 3:
+            raise RuntimeError(f"pre-hardening checkpoint cannot resume v3 run: {path}")
         if (
-            payload.get("schema_version") != 2
-            or payload.get("config_sha256") != self.config_sha256
+            payload.get("config_sha256") != self.config_sha256
             or payload.get("query_id") != query.query_id
         ):
             raise RuntimeError(f"checkpoint contract mismatch: {path}")
@@ -482,13 +652,31 @@ class DiscoveryCheckpointStore:
         drift = compare_search_boundaries(start, end)
         if not drift.stable:
             raise RuntimeError(f"complete checkpoint has drift: {path}")
-        return QueryRetrieval(query.query_id, memberships, start, end, drift, ())
+        lineage = (
+            tuple(ReceiptLink(**row) for row in payload.get("receipt_lineage", ()))
+            if schema_version == 3
+            else ()
+        )
+        if schema_version == 3:
+            identity = self.run_identity
+            if identity is None or any(
+                payload.get(key) != value
+                for key, value in {
+                    "run_id": identity.run_id,
+                    "run_identity_sha256": identity.identity_sha256,
+                    "code_commit": identity.code_commit,
+                    "source_tree_sha256": identity.source_tree_sha256,
+                }.items()
+            ):
+                raise RuntimeError(f"checkpoint run identity mismatch: {path}")
+        return QueryRetrieval(query.query_id, memberships, start, end, drift, (), lineage)
 
 
 @dataclass(frozen=True)
 class _PartitionRetrieval:
     snapshot: SearchBoundarySnapshot
     memberships: tuple[RecallMembership, ...]
+    receipt_lineage: tuple[ReceiptLink, ...]
 
 
 class GitHubDiscoveryOrchestrator:
@@ -530,6 +718,12 @@ class GitHubDiscoveryOrchestrator:
                 self.checkpoint_store.save(query_result)
             retrieved_rows.append(query_result)
         retrieved_queries = tuple(retrieved_rows)
+        if (
+            self.checkpoint_store is not None
+            and self.checkpoint_store.run_identity is not None
+            and all(query.complete for query in retrieved_queries)
+        ):
+            self.checkpoint_store.finalize(retrieved_queries)
         memberships = [row for query in retrieved_queries for row in query.memberships]
         query_order = tuple(query.query_id for query in self.config.queries)
         channel_order = tuple(dict.fromkeys(query.channel for query in self.config.queries))
@@ -541,15 +735,36 @@ class GitHubDiscoveryOrchestrator:
     def _run_query(self, query: QueryDefinition) -> QueryRetrieval:
         failures: list[RetrievalFailure] = []
         leaves: list[_PartitionRetrieval] = []
+        lineage: list[ReceiptLink] = []
         try:
-            diagnostic = self._fetch_partition(query, None, preserve_memberships=True)
+            diagnostic = self._fetch_partition(
+                query, None, preserve_memberships=True, phase="diagnostic"
+            )
+            lineage.extend(diagnostic.receipt_lineage)
             if diagnostic.snapshot.total_count <= self.config.result_cap:
-                leaves.append(diagnostic)
+                leaves.append(
+                    replace(
+                        diagnostic,
+                        receipt_lineage=tuple(
+                            replace(
+                                link,
+                                role=(
+                                    "DIAGNOSTIC_START_SELECTED"
+                                    if link.role == "DIAGNOSTIC"
+                                    else link.role
+                                ),
+                                phase="start",
+                            )
+                            for link in diagnostic.receipt_lineage
+                        ),
+                    )
+                )
+                lineage = list(leaves[-1].receipt_lineage)
             else:
                 initial = SizePartition(
                     self.config.minimum_file_size, self.config.maximum_file_size
                 )
-                self._walk_partition(query, initial, leaves, failures)
+                self._walk_partition(query, initial, leaves, failures, lineage)
         except GitHubRetrievalError as error:
             failures.append(error.failure)
 
@@ -558,9 +773,10 @@ class GitHubDiscoveryOrchestrator:
             partition = _partition_from_id(leaf.snapshot.partition_id)
             try:
                 end = self._fetch_partition(
-                    query, partition, preserve_memberships=False
-                ).snapshot
-                end_boundaries.append(end)
+                    query, partition, preserve_memberships=False, phase="end"
+                )
+                end_boundaries.append(end.snapshot)
+                lineage.extend(end.receipt_lineage)
             except GitHubRetrievalError as error:
                 failures.append(error.failure)
         start_boundaries = tuple(sorted(leaf.snapshot for leaf in leaves))
@@ -583,6 +799,7 @@ class GitHubDiscoveryOrchestrator:
             tuple(sorted(end_boundaries)),
             drift,
             tuple(failures),
+            tuple(lineage),
         )
 
     def _walk_partition(
@@ -591,9 +808,13 @@ class GitHubDiscoveryOrchestrator:
         partition: SizePartition,
         leaves: list[_PartitionRetrieval],
         failures: list[RetrievalFailure],
+        lineage: list[ReceiptLink],
     ) -> None:
         try:
-            retrieved = self._fetch_partition(query, partition, preserve_memberships=True)
+            retrieved = self._fetch_partition(
+                query, partition, preserve_memberships=True, phase="start"
+            )
+            lineage.extend(retrieved.receipt_lineage)
         except GitHubRetrievalError as error:
             failures.append(error.failure)
             return
@@ -606,7 +827,7 @@ class GitHubDiscoveryOrchestrator:
             leaves.append(retrieved)
         elif decision.action is PartitionAction.BISECT:
             for child in decision.children:
-                self._walk_partition(query, child, leaves, failures)
+                self._walk_partition(query, child, leaves, failures, lineage)
         else:
             failures.append(
                 RetrievalFailure(
@@ -624,11 +845,13 @@ class GitHubDiscoveryOrchestrator:
         partition: SizePartition | None,
         *,
         preserve_memberships: bool,
+        phase: str,
     ) -> _PartitionRetrieval:
         assert self.client is not None
         partition_id = _partition_id(query.query_id, partition)
         search_query = query.query if partition is None else f"{query.query} {partition.qualifier}"
         first: Mapping[str, Any] | None = None
+        lineage: list[ReceiptLink] = []
         for semantic_attempt in range(self.config.maximum_retries + 1):
             response = self.client.get_json(
                 self.config.endpoint,
@@ -638,6 +861,18 @@ class GitHubDiscoveryOrchestrator:
                 page=1,
             )
             first = response.payload
+            final_incomplete = first.get("incomplete_results") is True
+            lineage.extend(
+                _receipt_links(
+                    response,
+                    query=query,
+                    partition_id=partition_id,
+                    page=1,
+                    phase=phase,
+                    semantic_attempt=semantic_attempt,
+                    selected=not final_incomplete,
+                )
+            )
             if first.get("incomplete_results") is not True:
                 break
             if semantic_attempt < self.config.maximum_retries:
@@ -663,20 +898,30 @@ class GitHubDiscoveryOrchestrator:
             items = _items(first, query.query_id, partition_id, 1)
             keys = _blob_keys(items, query.query_id, partition_id, 1)
             return _PartitionRetrieval(
-                SearchBoundarySnapshot(partition_id, total_count, keys), ()
+                SearchBoundarySnapshot(partition_id, total_count, keys), (), tuple(lineage)
             )
 
         expected_pages = max(1, (total_count + self.config.per_page - 1) // self.config.per_page)
         page_payloads = [first]
         for page in range(2, expected_pages + 1):
-            page_payloads.append(
-                self.client.get_json(
-                    self.config.endpoint,
-                    {"q": search_query, "per_page": self.config.per_page, "page": page},
-                    query_id=query.query_id,
+            page_response = self.client.get_json(
+                self.config.endpoint,
+                {"q": search_query, "per_page": self.config.per_page, "page": page},
+                query_id=query.query_id,
+                partition_id=partition_id,
+                page=page,
+            )
+            page_payloads.append(page_response.payload)
+            lineage.extend(
+                _receipt_links(
+                    page_response,
+                    query=query,
                     partition_id=partition_id,
                     page=page,
-                ).payload
+                    phase=phase,
+                    semantic_attempt=0,
+                    selected=True,
+                )
             )
         all_items: list[Mapping[str, Any]] = []
         for page, payload in enumerate(page_payloads, start=1):
@@ -735,8 +980,51 @@ class GitHubDiscoveryOrchestrator:
             else ()
         )
         return _PartitionRetrieval(
-            SearchBoundarySnapshot(partition_id, total_count, keys), memberships
+            SearchBoundarySnapshot(partition_id, total_count, keys),
+            memberships,
+            tuple(lineage),
         )
+
+
+def _receipt_links(
+    response: CachedJsonResponse,
+    *,
+    query: QueryDefinition,
+    partition_id: str,
+    page: int,
+    phase: str,
+    semantic_attempt: int,
+    selected: bool,
+) -> tuple[ReceiptLink, ...]:
+    links: list[ReceiptLink] = []
+    for position, (record_id, body_sha256, transport_attempt) in enumerate(response.attempts):
+        is_final_transport = position == len(response.attempts) - 1
+        if not is_final_transport:
+            role = "TRANSPORT_RETRY"
+        elif not selected:
+            role = "SEMANTIC_RETRY_REJECTED"
+        elif page > 1:
+            role = "PAGE_SELECTED"
+        elif phase == "end":
+            role = "END_SELECTED"
+        elif phase == "diagnostic":
+            role = "DIAGNOSTIC"
+        else:
+            role = "START_SELECTED"
+        links.append(
+            ReceiptLink(
+                record_id=record_id,
+                body_sha256=body_sha256,
+                query_id=query.query_id,
+                partition_id=partition_id,
+                page=page,
+                role=role,
+                phase=phase,
+                semantic_attempt=semantic_attempt,
+                transport_attempt=transport_attempt,
+            )
+        )
+    return tuple(links)
 
 
 def _partition_id(query_id: str, partition: SizePartition | None) -> str:

@@ -15,7 +15,11 @@ import polars as pl
 
 from sbomtrail.io import atomic_write_text, sha256_file
 from sbomtrail.revision.discovery import DiscoveryConfig, MembershipDiagnostics
-from sbomtrail.revision.github_discovery import DiscoveryCheckpointStore, QueryRetrieval
+from sbomtrail.revision.discovery_run_diagnostics import (
+    ValidatedDiscoveryRun,
+    validate_discovery_run,
+)
+from sbomtrail.revision.github_discovery import QueryRetrieval
 
 
 class IncompleteDiscoveryError(RuntimeError):
@@ -23,23 +27,13 @@ class IncompleteDiscoveryError(RuntimeError):
 
 
 def load_complete_checkpoints(
-    config: DiscoveryConfig, checkpoint_store: DiscoveryCheckpointStore
-) -> tuple[QueryRetrieval, ...]:
-    """Load every frozen query checkpoint, refusing partial scientific output."""
-
-    rows: list[QueryRetrieval] = []
-    missing: list[str] = []
-    for query in config.queries:
-        result = checkpoint_store.load(query)
-        if result is None:
-            missing.append(query.query_id)
-        elif not result.complete:
-            raise IncompleteDiscoveryError(f"checkpoint is incomplete: {query.query_id}")
-        else:
-            rows.append(result)
-    if missing:
-        raise IncompleteDiscoveryError(f"missing discovery checkpoints: {', '.join(missing)}")
-    return tuple(rows)
+    config: DiscoveryConfig, cache_root: Path, run_id: str
+) -> ValidatedDiscoveryRun:
+    """Use the same strict receipt-replay gate as discovery diagnostics."""
+    try:
+        return validate_discovery_run(config=config, cache_root=cache_root, run_id=run_id)
+    except RuntimeError as error:
+        raise IncompleteDiscoveryError(str(error)) from error
 
 
 def _write_parquet(frame: pl.DataFrame, destination: Path) -> None:
@@ -143,14 +137,20 @@ def write_discovery_outputs(
     *,
     destination: Path,
     config: DiscoveryConfig,
-    queries: Sequence[QueryRetrieval],
-    diagnostics: MembershipDiagnostics,
-    code_commit: str,
+    cache_root: Path,
+    run_id: str,
 ) -> dict[str, str]:
-    """Write scientific Parquets and a separate provenance manifest."""
+    """Strictly validate one run, then write scientific Parquets and provenance."""
 
-    if len(queries) != len(config.queries) or any(not row.complete for row in queries):
-        raise IncompleteDiscoveryError("all frozen queries must be complete before output")
+    validated_run = load_complete_checkpoints(config, cache_root, run_id)
+    queries = validated_run.queries
+    diagnostics = validated_run.diagnostics
+    if (
+        len(queries) != len(config.queries)
+        or any(not row.complete for row in queries)
+        or validated_run.identity.config_sha256 != config.sha256
+    ):
+        raise IncompleteDiscoveryError("strict validated run does not match frozen config")
     frames = build_discovery_frames(queries, diagnostics)
     hashes: dict[str, str] = {}
     for name, frame in sorted(frames.items()):
@@ -160,7 +160,10 @@ def write_discovery_outputs(
     manifest = {
         "schema_version": 1,
         "status": "COMPLETE",
-        "code_commit": code_commit,
+        "run_id": validated_run.identity.run_id,
+        "run_manifest_sha256": validated_run.run_manifest_sha256,
+        "code_commit": validated_run.identity.code_commit,
+        "source_tree_sha256": validated_run.identity.source_tree_sha256,
         "discovery_config_sha256": config.sha256,
         "query_count": len(config.queries),
         "unique_repository_count": diagnostics.unique_repository_count,

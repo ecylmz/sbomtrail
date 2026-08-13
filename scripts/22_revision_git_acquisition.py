@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import subprocess
 from collections import Counter
 from pathlib import Path
 
@@ -12,10 +11,14 @@ import polars as pl
 
 from sbomtrail.io import sha256_file
 from sbomtrail.revision.repository_acquisition import (
+    ACQUISITION_SOURCE_BUNDLE_PATHS,
     RepositoryAcquisitionRequest,
     acquire_repository,
+    capture_code_provenance,
+    contained_evidence_path,
     load_local_git_contract,
     request_from_snapshot,
+    validate_run_id,
     write_acquisition_run_summary,
 )
 
@@ -75,10 +78,17 @@ def _load_requests(path: Path) -> tuple[RepositoryAcquisitionRequest, ...]:
 
 def main() -> int:
     args = parse_args()
-    contract = load_local_git_contract(args.methodology)
-    code_commit = subprocess.run(
-        ["git", "rev-parse", "HEAD"], check=True, capture_output=True, text=True
-    ).stdout.strip()
+    validate_run_id(args.run_id)
+    repository_root = Path(__file__).absolute().parent.parent
+    expected_methodology = repository_root / "configs/revision_v1/methodology.yaml"
+    methodology_candidate = (
+        args.methodology if args.methodology.is_absolute() else repository_root / args.methodology
+    )
+    methodology = contained_evidence_path(repository_root, methodology_candidate, expected="file")
+    if methodology != expected_methodology:
+        raise SystemExit("--methodology must be the frozen repository config path")
+    contract = load_local_git_contract(methodology)
+    code_provenance = capture_code_provenance(repository_root, ACQUISITION_SOURCE_BUNDLE_PATHS)
     requests = _load_requests(args.repository_snapshot)
     source_sha = sha256_file(args.repository_snapshot)
     if not args.execute:
@@ -89,7 +99,7 @@ def main() -> int:
                     "run_id": args.run_id,
                     "methodology_sha256": contract.methodology_sha256,
                     "source_snapshot_sha256": source_sha,
-                    "code_commit": code_commit,
+                    "code_provenance": code_provenance.payload(),
                     "eligible_node_tip_count": len(requests),
                     "fetch_contract": {
                         "access_profile": contract.access_profile,
@@ -113,7 +123,7 @@ def main() -> int:
             run_id=args.run_id,
             contract=contract,
             source_snapshot_sha256=source_sha,
-            code_commit=code_commit,
+            code_provenance=code_provenance,
             token=None,
         )
         for request in requests
@@ -125,7 +135,7 @@ def main() -> int:
         run_id=args.run_id,
         contract=contract,
         source_snapshot_path=args.repository_snapshot,
-        code_commit=code_commit,
+        code_provenance=code_provenance,
         results=results,
     )
     state_counts = Counter(result.state.value for result in results)

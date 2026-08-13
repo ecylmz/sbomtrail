@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import math
+import re
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -22,6 +23,9 @@ import yaml
 
 class DiscoveryConfigError(ValueError):
     """Raised when the frozen discovery manifest violates its contract."""
+
+
+SAFE_DISCOVERY_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}\Z")
 
 
 @dataclass(frozen=True, order=True)
@@ -121,15 +125,22 @@ def load_discovery_config(path: Path) -> DiscoveryConfig:
                 query=_text(row.get("query"), f"queries[{index}].query"),
             )
         )
+        if not SAFE_DISCOVERY_ID.fullmatch(queries[-1].query_id):
+            raise DiscoveryConfigError(
+                f"queries[{index}].id violates the safe discovery identifier contract"
+            )
     query_ids = [query.query_id for query in queries]
     if len(query_ids) != len(set(query_ids)):
         raise DiscoveryConfigError("query IDs must be unique")
 
     query_by_id = MappingProxyType({query.query_id: query for query in queries})
+    endpoint = _text(root.get("endpoint"), "endpoint")
+    if endpoint != "/search/code":
+        raise DiscoveryConfigError("endpoint must remain the frozen GitHub code-search path")
     return DiscoveryConfig(
         schema_version=schema_version,
         manifest_version=_text(root.get("manifest_version"), "manifest_version"),
-        endpoint=_text(root.get("endpoint"), "endpoint"),
+        endpoint=endpoint,
         github_api_version=_text(root.get("github_api_version"), "github_api_version"),
         per_page=_integer(root.get("per_page"), "per_page", minimum=1),
         result_cap=_integer(
