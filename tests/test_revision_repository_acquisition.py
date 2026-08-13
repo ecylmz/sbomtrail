@@ -82,6 +82,7 @@ def test_contract_and_node_cache_key_follow_frozen_methodology() -> None:
     path = Path("configs/revision_v1/methodology.yaml")
     contract = load_local_git_contract(path)
     assert contract.methodology_sha256 == hashlib.sha256(path.read_bytes()).hexdigest()
+    assert contract.access_profile == "public_unauthenticated_only"
     assert contract.bare is True
     assert contract.shallow is False
     assert contract.single_branch is True

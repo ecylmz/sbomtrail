@@ -59,6 +59,7 @@ class LocalGitContract:
     """Frozen local-Git settings loaded from the methodological amendment."""
 
     methodology_sha256: str
+    access_profile: str
     bare: bool
     shallow: bool
     single_branch: bool
@@ -146,6 +147,7 @@ class GitRunner:
         *,
         repository: Path | None = None,
         token: str | None = None,
+        input_text: str | None = None,
     ) -> GitOutput:
         command = ["git"]
         if repository is not None:
@@ -175,6 +177,7 @@ class GitRunner:
             check=False,
             capture_output=True,
             env=environment,
+            input=input_text,
             text=True,
         )
         if completed.returncode != 0:
@@ -199,6 +202,8 @@ def load_local_git_contract(methodology_path: Path) -> LocalGitContract:
     checks = snapshot.get("completeness_checks")
     if not isinstance(command, dict) or not isinstance(checks, list):
         raise ValueError("repository_snapshot acquisition contract is malformed")
+    if snapshot.get("git_access_profile") != "public_unauthenticated_only":
+        raise ValueError("repository snapshot must use public unauthenticated Git transport")
     expected = {
         "bare": True,
         "shallow": False,
@@ -221,6 +226,7 @@ def load_local_git_contract(methodology_path: Path) -> LocalGitContract:
         raise ValueError("repository snapshot completeness checks differ from frozen contract")
     return LocalGitContract(
         methodology_sha256=hashlib.sha256(raw).hexdigest(),
+        access_profile="public_unauthenticated_only",
         bare=True,
         shallow=False,
         single_branch=True,
@@ -310,6 +316,7 @@ def _load_resumed_result(
     expected = {
         "run_id": run_id,
         "methodology_sha256": contract.methodology_sha256,
+        "access_profile": contract.access_profile,
         "source_snapshot_sha256": source_snapshot_sha256,
         "github_node_id": request.github_node_id,
         "pinned_default_tip_sha": request.pinned_default_tip_sha,
@@ -470,23 +477,47 @@ def _verify_repository(
 
     examined: dict[str, ExaminedObject] = {}
     try:
-        for line in ancestry_lines:
-            commit_oid = line.split()[0]
-            runner.run(["cat-file", "-e", f"{commit_oid}^{{commit}}"], repository=repository)
-            examined[commit_oid] = ExaminedObject(commit_oid, "commit")
-            tree_oid = runner.run(
-                ["rev-parse", "--verify", f"{commit_oid}^{{tree}}"], repository=repository
-            ).stdout.strip()
-            runner.run(["cat-file", "-e", f"{tree_oid}^{{tree}}"], repository=repository)
-            examined[tree_oid] = ExaminedObject(tree_oid, "tree")
+        commit_tree_output = runner.run(
+            ["log", "--topo-order", "--format=%H %T", pinned_ref],
+            repository=repository,
+        ).stdout
+        commit_tree_pairs = tuple(
+            tuple(line.split()) for line in commit_tree_output.splitlines() if line
+        )
+        malformed_pair = any(
+            len(pair) != 2 or not all(_SHA1.fullmatch(oid) for oid in pair)
+            for pair in commit_tree_pairs
+        )
+        if malformed_pair:
+            raise GitCommandError("commit/tree enumeration returned a malformed OID")
+        ancestry_commits = {line.split()[0] for line in ancestry_lines}
+        if {pair[0] for pair in commit_tree_pairs} != ancestry_commits:
+            raise GitCommandError("commit/tree enumeration differs from complete ancestry")
+        expected_types: dict[str, str | None] = {}
+        for commit_oid, tree_oid in commit_tree_pairs:
+            expected_types[commit_oid] = "commit"
+            expected_types[tree_oid] = "tree"
         for oid in request.required_examined_object_oids:
-            runner.run(
-                ["cat-file", "-e", f"{oid}^{{object}}"], repository=repository, token=token
-            )
-            object_type = runner.run(
-                ["cat-file", "-t", oid], repository=repository
-            ).stdout.strip()
-            examined[oid] = ExaminedObject(oid, object_type)
+            expected_types.setdefault(oid, None)
+        ordered_oids = tuple(sorted(expected_types))
+        batch = runner.run(
+            ["cat-file", "--batch-check=%(objectname) %(objecttype)"],
+            repository=repository,
+            token=token,
+            input_text="\n".join(ordered_oids) + "\n",
+        ).stdout.splitlines()
+        if len(batch) != len(ordered_oids):
+            raise GitCommandError("batch object resolution returned an incomplete result")
+        for requested_oid, line in zip(ordered_oids, batch, strict=True):
+            parts = line.split()
+            if len(parts) != 2 or parts[0] != requested_oid or parts[1] == "missing":
+                raise GitCommandError(f"required object is missing: {requested_oid}")
+            expected_type = expected_types[requested_oid]
+            if expected_type is not None and parts[1] != expected_type:
+                raise GitCommandError(
+                    f"required object type mismatch: {requested_oid}/{parts[1]}"
+                )
+            examined[requested_oid] = ExaminedObject(requested_oid, parts[1])
     except GitCommandError as error:
         raise GitCommandError(f"required object resolution failed: {error}") from error
     checks["every_scientifically_examined_tree_and_blob_resolves"] = True
@@ -600,6 +631,7 @@ def acquire_repository(
         "schema_version": 1,
         "run_id": run_id,
         "methodology_sha256": contract.methodology_sha256,
+        "access_profile": contract.access_profile,
         "source_snapshot_sha256": source_snapshot_sha256,
         "github_node_id": request.github_node_id,
         "canonical_repository": request.canonical_repository,
@@ -611,6 +643,7 @@ def acquire_repository(
         "cache_key_basis": "github_node_id",
         "repository_path": str(repository.relative_to(cache_root)),
         "clone_contract": {
+            "access_profile": contract.access_profile,
             "bare": contract.bare,
             "shallow": contract.shallow,
             "single_branch": contract.single_branch,
@@ -640,6 +673,7 @@ def acquire_repository(
         "schema_version": 1,
         "run_id": run_id,
         "methodology_sha256": contract.methodology_sha256,
+        "access_profile": contract.access_profile,
         "source_snapshot_sha256": source_snapshot_sha256,
         "github_node_id": request.github_node_id,
         "pinned_default_tip_sha": request.pinned_default_tip_sha,
@@ -677,6 +711,7 @@ def write_acquisition_run_summary(
         "schema_version": 1,
         "run_id": run_id,
         "methodology_sha256": contract.methodology_sha256,
+        "access_profile": contract.access_profile,
         "source_snapshot_path": str(source_snapshot_path),
         "source_snapshot_sha256": sha256_file(source_snapshot_path),
         "repository_count": len(results),

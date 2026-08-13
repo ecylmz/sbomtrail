@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 from collections import Counter
 from pathlib import Path
 
@@ -88,6 +87,7 @@ def main() -> int:
                     "source_snapshot_sha256": source_sha,
                     "eligible_node_tip_count": len(requests),
                     "fetch_contract": {
+                        "access_profile": contract.access_profile,
                         "bare": contract.bare,
                         "shallow": contract.shallow,
                         "single_branch": contract.single_branch,
@@ -101,9 +101,6 @@ def main() -> int:
         )
         return 0
 
-    # This variable is read once and passed only through the subprocess environment.
-    # It is never put in argv, the repository config, checkpoints, manifests, or output.
-    token = os.environ.get("GITHUB_TOKEN")
     results = [
         acquire_repository(
             request,
@@ -111,7 +108,7 @@ def main() -> int:
             run_id=args.run_id,
             contract=contract,
             source_snapshot_sha256=source_sha,
-            token=token,
+            token=None,
         )
         for request in requests
     ]

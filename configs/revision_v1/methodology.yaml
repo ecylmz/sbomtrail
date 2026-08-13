@@ -156,6 +156,7 @@ repository_canonicalization:
   unavailable_rule: retain_requested_identity_with_failure_reason
 
 repository_snapshot:
+  git_access_profile: public_unauthenticated_only
   primary_ref: pinned_default_branch_tip
   include_non_default_refs_in_primary_classification: false
   non_default_refs_role: diagnostic_only

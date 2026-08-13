@@ -15,9 +15,9 @@ proof of operational adoption.
 ## What can be reproduced now
 
 Requirements: Python 3.12, Git, [uv](https://docs.astral.sh/uv/), and about 2 GB
-for the environment and test fixtures. Network retrieval additionally requires
-a GitHub token and storage proportional to captured response bodies and cloned
-repositories.
+for the environment and test fixtures. Live code search requires a GitHub token;
+public Git history acquisition is intentionally credentials-free. Network runs
+also require storage proportional to captured response bodies and repositories.
 
 ```bash
 make reproduce
@@ -78,7 +78,9 @@ The public snapshot input is
 corresponding main-workspace default is under `data/processed/`.
 
 To execute the append-only acquisition, add `--execute` to
-`scripts/22_revision_git_acquisition.py` and supply `GITHUB_TOKEN` when needed.
+`scripts/22_revision_git_acquisition.py`. It accepts only the frozen public,
+credentials-free transport profile; private repositories cannot silently
+expand the source universe.
 Each cache is keyed by GitHub node ID, fetches the exact pinned tip into a
 private ref without a depth limit, verifies the complete tip ancestry and Git
 connectivity, and records immutable manifests/checkpoints. Missing objects,
