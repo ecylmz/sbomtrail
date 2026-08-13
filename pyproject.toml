@@ -1,7 +1,7 @@
 [project]
 name = "sbomtrail"
 version = "0.1.0"
-description = "Aggregate reproduction package for an SBOM feasibility audit."
+description = "Auditable retrieval-to-results package for the SBOMTrail measurement study."
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
@@ -25,4 +25,20 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/sbomtrail_public"]
+packages = ["src/sbomtrail", "src/sbomtrail_public"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+packages = ["sbomtrail", "sbomtrail_public"]

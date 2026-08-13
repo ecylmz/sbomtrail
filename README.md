@@ -1,53 +1,126 @@
-# SBOMTrail feasibility-analysis artifact
+# SBOMTrail reproducibility artifact
 
-This repository contains the public, aggregate reproduction package for an
-outcome-blind feasibility and measurement audit of longitudinal operational
-SBOM studies using selected public GitHub data.
+This repository is the public, venue-neutral artifact for an outcome-blind
+feasibility and measurement audit of longitudinal operational-SBOM studies. It
+now exposes the measurement contract and the code that plans/retrieves
+candidates, verifies search completeness, parses executable workflow evidence,
+reconstructs complete Git histories, normalizes advisory records, and validates
+repository-level ledgers. The earlier aggregate CSV-to-figure workflow remains
+under `legacy-aggregate`; it is historical evidence, not the revised pipeline.
 
-## Reproduce the released summaries
+No treatment assignment, remediation outcome, matched cohort, or causal effect
+is computed here. A generation-workflow signal is executable CI evidence, not
+proof of operational adoption.
 
-Install [uv](https://docs.astral.sh/uv/) and run:
+## What can be reproduced now
+
+Requirements: Python 3.12, Git, [uv](https://docs.astral.sh/uv/), and about 2 GB
+for the environment and test fixtures. Network retrieval additionally requires
+a GitHub token and storage proportional to captured response bodies and cloned
+repositories.
 
 ```bash
 make reproduce
 ```
 
-The command creates the locked environment and regenerates the aggregate table
-summary and analytical plots from the released CSV files.
+This command validates the implementation, prints a zero-network discovery
+plan for all frozen query families, and regenerates the historical aggregate
+tables/figures. The dry plan reports the config hash, query count, result cap,
+and initial partitions without making a request.
 
-## Cite the archived release
+To execute live, append-only GitHub code-search retrieval explicitly:
 
-Release `v1` is archived at
-[https://doi.org/10.5281/zenodo.21508133](https://doi.org/10.5281/zenodo.21508133).
-The repository also provides machine-readable citation metadata in
-`CITATION.cff`.
+```bash
+export GITHUB_TOKEN=YOUR_TOKEN
+uv run python scripts/19_revision_candidate_discovery.py --execute
+```
 
-## Included
+Retrieval uses the frozen API version and query manifest. It recursively
+partitions capped searches, fetches every page, preserves every query/partition
+membership, repeats leaf boundaries to detect source drift, and writes raw
+responses plus credential-free request manifests under the ignored cache. Each
+completed query is checkpointed, so an interrupted long run resumes only from
+unfinished query families. Any cap collision, missing page, failed retry, or
+start/end drift remains incomplete; it is never converted into negative
+evidence.
 
-- aggregate and ecosystem-level results under `data/derived/`;
-- a readable snapshot of the released aggregate tables in
-  `tables/reproduced_summary.md`;
-- exact public source versions and retrieval dates in
-  `data/source_versions.csv`;
-- code that reads the released results and regenerates summary tables and
-  figures;
-- a Python 3.12 environment with locked dependencies;
-- licensing information.
+## Measurement chain
 
-## Deliberately excluded
+```mermaid
+flowchart LR
+  S[Versioned public sources] --> D[Candidate discovery]
+  D --> C[Canonical repository snapshot]
+  C --> W[Executable workflow evidence]
+  W --> T[First qualifying default-branch state]
+  T --> H[Historical dependency evidence]
+  H --> A[Advisory affected entries]
+  A --> L[Repository-level evidence ledger]
+  L --> R[Aggregates, tables, figures]
+```
 
-This repository contains no manuscript source, research protocol, internal
-decision record, raw upstream dataset, GitHub response cache,
-repository-identifying evidence, path-history bundle, individual human-coding
-form, individual coder response, or adjudication record.
+The implementation is under `src/sbomtrail/revision/`; its scientific
+parameters are under `configs/revision_v1/`. Important boundaries include:
 
-The released data are aggregate measurements. A generation-workflow signal is
-not a treatment assignment. Historical lock-path evidence is not complete
-dependency reconstruction. Nominal comparison-pool size is not validated
-common support. Explicit fixed-event availability is not remediation.
+- no global 500-repository stop;
+- exact generator/action vocabulary and pinned evidence documents;
+- executable YAML nodes rather than raw-text regex matches;
+- explicit direct, script, task, and reusable-workflow planning;
+- repository node IDs, redirects, default branches, and pinned tips;
+- root, arbitrary-depth nested, deleted, and moved historical paths;
+- no 100-node history cap;
+- `POSITIVE`, `NEGATIVE`, `INDETERMINATE`, `EXCLUDED`, and
+  `NOT_APPLICABLE` states;
+- negative decisions only after complete material retrieval.
 
-## License
+## Evidence and provenance
 
-Original code is released under the MIT License. Aggregate derived data and
-documentation are released under CC BY 4.0. Upstream datasets are not
-redistributed and retain their original terms.
+`data/evidence/` contains the frozen-human compatibility replay and comparison
+used to validate the repaired pre-window history search. The replay recovered
+17 human-positive cases and classified none of 16 human-negative cases
+positive; three frozen unknown cases are not treated as human truth. These
+records validate the old-proxy compatibility module, not the broadened revised
+construct.
+
+Raw GitHub API response bodies are not committed. They can contain source text
+and personal fields. The retrieval layer instead produces:
+
+- a credential-free request locator and parameters;
+- API version, status, ETag, timestamps, and body SHA-256;
+- an immutable raw body in the local ignored cache;
+- deterministic query checkpoints and refetch information.
+
+The release policy publishes public repository identity/URL, node ID, commit
+SHA/permalink, paths, derived evidence, completeness state, reason codes, and
+code/config/source revisions. Authentication data, email/profile payloads, raw
+API bodies, and source excerpts are withheld by default. Upstream source code
+retains its own license; exact commit permalinks and hashes replace copied
+excerpts. See `configs/revision_v1/evidence_ledger.yaml` for the field contract,
+`docs/DATA_POLICY.md` for field-level publication rules, and
+`docs/PROVENANCE.md` for the stage-to-code/output map.
+
+## Known restrictions
+
+- GitHub code search is an indexed, platform-limited universe, not a census of
+  every public repository or custom generator.
+- Live search is not a coherent global snapshot; start/end drift is therefore
+  measured and can make a run incomplete.
+- The 89.3-million-identity Wild-SBOM GitHub-origin frame is too large for
+  repository-by-repository API verification. It is an offline recall/overlap
+  frame, not automatically verified workflow evidence.
+- The frozen human forms and upstream archives are not redistributed here;
+  their declared hashes are retained, while the derived compatibility evidence
+  is public.
+- The revised population rerun and manuscript outputs will be added only after
+  all blocking completeness gates pass. Historical aggregate files must not be
+  mistaken for revised results.
+
+## Historical artifact and citation
+
+The previously released aggregate artifact is archived as `v1` at
+[Zenodo](https://doi.org/10.5281/zenodo.21508133). It remains reproducible via
+`make legacy-aggregate`. This working repository is not yet a new archived
+release; do not cite the old DOI as if it archived the revised source-to-result
+pipeline.
+
+Original code is MIT-licensed. Author-created derived data and documentation
+are CC BY 4.0. Upstream artifacts retain their own terms.

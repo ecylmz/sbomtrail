@@ -1,0 +1,38 @@
+# Provenance and reproduction map
+
+The revised code and configuration in this artifact were exported from the
+private research workspace at commit
+`0d63ff1fc7618672d29d1f6faf39cecfc2755d23`. The public repository commit that
+contains this document is the authoritative revision for public replay; the
+private commit records its research-workspace origin.
+
+| Scientific stage | Public implementation | Frozen contract | Expected evidence |
+|---|---|---|---|
+| Candidate discovery | `revision/discovery.py`, `revision/github_discovery.py`, script 19 | `discovery_queries.yaml` | immutable responses, request manifests, checkpoints, recall memberships |
+| Repository identity | `revision/repository.py` | `methodology.yaml` | requested identity, node ID, canonical name, pinned default tip |
+| Workflow evidence | `revision/workflow.py`, `revision/invocation.py` | `generator_registry.yaml` | executable node, invocation chain, match reason, unresolved state |
+| Temporal evidence | `revision/temporal.py`, `revision/local_git.py` | `methodology.yaml` | first qualifying first-parent state, commit SHA/date, completeness |
+| Dependency history | `revision/dependency_history.py`, `revision/local_git.py` | `methodology.yaml` | every-state project/path evidence, pre/post state, completeness |
+| Advisory evidence | `revision/advisory.py` | `methodology.yaml` | normalized affected entries, aliases, ranges/events, discrepancy class |
+| Decision ledger | `revision/evidence_ledger.py` | `evidence_ledger.yaml` | typed normalized tables, provenance links, explicit decision state |
+| Feasibility grid | contract only until the population run passes | `feasibility_frontier.yaml` | predeclared grid, denominators, source-local results |
+
+The two Parquet files in `data/evidence/` are outputs of the frozen-human
+compatibility replay. Verify them with:
+
+```bash
+cd data/evidence
+shasum -a 256 -c SHA256SUMS
+```
+
+They do not contain new human coding and do not validate the broadened revised
+measurement construct. Population outputs, tables, and figures are intentionally
+absent until all blocking retrieval and validation gates pass.
+
+## Source and run identity
+
+Every live run must record the public artifact commit, all six configuration
+hashes, GitHub API version, request/body hashes, retrieval timestamps, and
+canonical repository tip SHAs. A live run is not a frozen replay. Replaying an
+immutable response cache can be deterministic; querying a changing search index
+cannot be assumed deterministic and must pass the declared drift checks.

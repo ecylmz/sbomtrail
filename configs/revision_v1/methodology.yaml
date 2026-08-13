@@ -1,0 +1,450 @@
+schema_version: 1
+methodology_version: sbomtrail-reviewer-redesign-v1
+amendment_id: AMENDMENT-004
+frozen_on: 2026-08-13
+
+scientific_scope:
+  study_type: outcome_blind_feasibility_and_measurement_audit
+  historical_protocol_reopened: false
+  historical_phase2_values_replaced: false
+  treatment_assignment_permitted: false
+  remediation_outcomes_permitted: false
+  causal_analysis_permitted: false
+  primary_question: >-
+    Under which public-evidence and measurement conditions does the evidence
+    chain support proceeding to a separately governed longitudinal
+    operational-SBOM outcome-study design?
+  central_alternative_test: >-
+    Distinguish selected-source evidence insufficiency from under-detection by
+    the original candidate-discovery and measurement implementation.
+  prohibited_generalization: >-
+    Do not infer that public GitHub data generally cannot support longitudinal
+    SBOM outcome studies.
+
+activation:
+  state_before_commit: DRAFT_NOT_EFFECTIVE
+  effective_rule: effective_only_at_the_commit_containing_this_complete_contract
+  freeze_commit_recorded_in_next_provenance_record: true
+
+run_modes:
+  retrospective_cutoff_reconstruction:
+    purpose: >-
+      Re-measure the original recalled universe with the revised implementation
+      near the historical evidence cutoff. This is not an exact frozen
+      replication unless a preserved repository tip SHA exists.
+    cutoff_utc: "2026-07-18T23:59:59Z"
+    discovery_limitation: >-
+      Original cached GitHub search was censored; this run is a reconstruction
+      of the original recalled universe, not a complete revised discovery run.
+    preserved_tip_required_for_exact_reconstruction: true
+    missing_preserved_tip_rule: SOURCE_DRIFT_INDETERMINATE
+    output_namespace: revised/retrospective_cutoff_reconstruction
+  fresh_snapshot:
+    purpose: >-
+      Execute the complete revised discovery and measurement rules against a
+      newly pinned, per-request public-source snapshot.
+    cutoff_rule: run_manifest_records_start_end_and_every_repository_tip
+    output_namespace: revised/fresh_snapshot
+  mixing_rule: never_merge_rows_or_counts_across_run_modes
+
+runtime_contract:
+  python: "3.12"
+  environment_lock: uv.lock
+  github_api_version: "2026-03-10"
+  github_accept: application/vnd.github+json
+  repository_transport: https
+  scientific_outputs:
+    format: parquet
+    stable_sort_required: true
+    deterministic_content_required: true
+    wall_clock_fields_allowed: false
+  run_manifest:
+    wall_clock_fields_allowed: true
+    required_hashes:
+      - code_commit
+      - uv_lock_sha256
+      - methodology_config_sha256
+      - generator_registry_sha256
+      - discovery_query_manifest_sha256
+      - ledger_schema_sha256
+      - feasibility_frontier_sha256
+      - source_artifact_sha256
+
+candidate_sources:
+  ready_sources:
+    - id: nocera-adoption
+      rule: enumerate_every_parseable_github_identity
+      artifact_authority: data_sources.yaml
+    - id: novikov-policy
+      rule: enumerate_every_parseable_github_identity
+      artifact_authority: data_sources.yaml
+    - id: wild-sboms
+      rule: enumerate_every_parseable_github_origin_in_the_pinned_origin_artifact
+      artifact_authority: data_sources.yaml
+      score_revision_and_date_fields: diagnostic_only
+      filename_token_filter: none
+      top_k_limit: none
+    - id: github-100k-sboms
+      rule: >-
+        Enumerate every parseable repository identity as a low-specificity
+        recall channel; independently verify workflow evidence and never treat
+        the researcher-generated SBOM as operational evidence.
+      artifact_authority: data_sources.yaml
+  optional_low_specificity_sources:
+    - id: beyond-compliance
+      rule: >-
+        Use identities only if the versioned package is acquired and hashed;
+        otherwise record SOURCE_UNAVAILABLE without downloading it merely to
+        rescue discovery.
+  vocabulary_sources:
+    - id: kanemoto-actions
+      rule: publication_metadata_and_vocabulary_grounding_only_no_labels
+  repository_search:
+    manifest: configs/revision_v1/discovery_queries.yaml
+    endpoint: /search/code
+    default_branch_only: true
+    global_repository_limit: none
+    preserve_all_query_memberships_before_deduplication: true
+  never_candidate_truth_without_independent_workflow_verification:
+    - github-100k-sboms
+    - beyond-compliance
+  exclusion_reason: >-
+    Researcher/forge-generated SBOM snapshots are retained for parser or raw
+    numerical pool diagnostics, not operational workflow-signal assignment.
+
+repository_canonicalization:
+  primary_key: github_node_id
+  required_fields:
+    - requested_identity
+    - normalized_requested_identity
+    - canonical_full_name
+    - github_node_id
+    - github_database_id
+    - redirect_or_transfer_relation
+    - html_url
+    - default_branch
+    - pinned_default_tip_sha
+    - fork
+    - archived
+    - disabled
+    - visibility
+    - response_body_sha256
+  redirect_rule: follow_https_api_redirect_and_resolve_final_node_id
+  alias_rule: collapse_only_when_github_node_id_is_identical
+  unavailable_rule: retain_requested_identity_with_failure_reason
+
+repository_snapshot:
+  primary_ref: pinned_default_branch_tip
+  include_non_default_refs_in_primary_classification: false
+  non_default_refs_role: diagnostic_only
+  clone_command_contract:
+    bare: true
+    shallow: false
+    single_branch: true
+    partial_filter: blob:none
+    fetch_exact_pinned_tip: true
+  completeness_checks:
+    - pinned_tip_resolves
+    - is_shallow_repository_is_false
+    - complete_default_tip_ancestry_rev_list
+    - every_scientifically_examined_tree_and_blob_resolves
+    - git_fsck_connectivity_only_passes
+  failure_decision: INDETERMINATE
+
+ecosystems:
+  npm:
+    manifest_basenames: [package.json]
+    resolved_dependency_families:
+      - id: npm_package_lock
+        basenames: [package-lock.json, npm-shrinkwrap.json]
+      - id: yarn_lock
+        basenames: [yarn.lock]
+      - id: pnpm_lock
+        basenames: [pnpm-lock.yaml]
+      - id: bun_lock
+        basenames: [bun.lock, bun.lockb]
+  Maven:
+    manifest_basenames: [pom.xml]
+    resolved_dependency_families: []
+    structural_note: >-
+      Maven has no ecosystem-standard committed resolved lockfile in this
+      construct. A pom.xml is a manifest, not a resolved historical dependency
+      state. Nonstandard exports are recorded as diagnostics, not silently
+      treated as locks.
+  PyPI:
+    manifest_basenames:
+      - pyproject.toml
+      - setup.py
+      - setup.cfg
+      - Pipfile
+    manifest_patterns:
+      - "requirements*.txt"
+    resolved_dependency_families:
+      - id: poetry_lock
+        basenames: [poetry.lock]
+      - id: pdm_lock
+        basenames: [pdm.lock]
+      - id: uv_lock
+        basenames: [uv.lock]
+      - id: pipenv_lock
+        basenames: [Pipfile.lock]
+      - id: strict_pinned_requirements
+        patterns: ["requirements*.txt"]
+        rule: >-
+          Qualifies only when every active requirement is an exact == or ===
+          pin, or an immutable VCS URL with a full commit SHA; recursive,
+          editable, unconstrained, range, wildcard, and unresolved option lines
+          make this family non-qualifying.
+
+project_boundaries:
+  unit: repository_ecosystem
+  discover_root: true
+  discover_nested_depth: unlimited
+  boundary_rule: directory_containing_a_target_ecosystem_manifest
+  lock_colocation_rule: same_directory_as_a_target_manifest
+  monorepo_rule: >-
+    Preserve every project boundary, then classify the repository-ecosystem
+    pair positive when any qualifying workflow invocation targets a boundary
+    with qualifying history evidence.
+  excluded_path_segments:
+    - .git
+    - node_modules
+    - .venv
+    - venv
+    - __pycache__
+  do_not_exclude_by_name:
+    - docs
+    - examples
+    - fixtures
+    - tests
+    - website
+    - vendor
+  diagnostic_only_flags:
+    - likely_fixture
+    - likely_example
+    - likely_generated
+
+workflow_construct:
+  name: generation-workflow_signal
+  interpretation: executable_ci_evidence_not_operational_adoption
+  workflow_paths: ".github/workflows/*.yml or .github/workflows/*.yaml"
+  search_scope: entire_pinned_first_parent_default_branch_state_sequence
+  current_signal_required_at_pinned_tip: false
+  parser: yaml_structural_parser
+  registry: configs/revision_v1/generator_registry.yaml
+  invocation_classes:
+    - direct_action
+    - direct_cli
+    - workflow_local_shell
+    - local_composite_action
+    - project_shell_script
+    - make_or_task
+    - package_script
+    - local_reusable_workflow
+    - external_reusable_workflow
+  static_resolution:
+    traverse_until_leaf_or_cycle: true
+    fixed_depth_cap: none
+    cycle_decision: INDETERMINATE
+    supported_local_calls:
+      - literal_relative_executable
+      - bash_or_sh_script
+      - powershell_script
+      - make_target
+      - just_target
+      - go_task_target
+      - npm_pnpm_or_yarn_script
+      - local_composite_action
+      - local_reusable_workflow
+    dynamic_path_or_command_decision: INDETERMINATE
+    external_reusable_ref_rule: >-
+      Resolve a literal SHA directly; resolve a literal tag or branch once and
+      pin the resulting SHA in the repository snapshot ledger. Expressions,
+      inaccessible refs, or resolution failures are indeterminate.
+    shell_semantics: >-
+      Apply case-sensitive matching for POSIX shells and executable paths;
+      apply case-insensitive command-name matching for PowerShell and Windows
+      cmd. An unresolved shell or dynamic command is INDETERMINATE.
+  reverse_caller_discovery:
+    enabled: true
+    rule: >-
+      From every qualifying reusable-workflow or action coordinate, search the
+      exact literal uses: owner/repository/path@ prefix, verify the caller
+      structurally, add new qualifying coordinates, and repeat to a fixed point.
+    unresolved_partition_or_reference: DISCOVERY_INCOMPLETE
+  qualifying_chain_rule: >-
+    A structurally executable workflow path must resolve through zero or more
+    supported static calls to a qualifying generator leaf. Installation,
+    validation, signing, attestation, upload, scanning without an SBOM output
+    format, comments, documentation, and unresolved indirection do not qualify.
+
+temporal_observability:
+  proxy_name: introduction_proxy
+  state_sequence: git_rev_list_first_parent_reverse_pinned_default_tip
+  proxy_rule: >-
+    The first commit in the pinned default branch's first-parent state sequence
+    whose complete tree contains a qualifying invocation chain. For a merged
+    side branch this is the merge-incorporation state, not the side-branch
+    authoring timestamp.
+  primary_date: committer_date
+  sensitivity_date: author_date
+  renamed_or_deleted_workflows_in_history: included
+  continuity_requirement: none
+  persistence_diagnostics:
+    - signal_present_at_pinned_tip
+    - qualifying_intervals
+    - removal_and_reintroduction_count
+  windows_months: [6, 12]
+  calendar_arithmetic:
+    timezone: UTC
+    unit: calendar_month
+    month_end_rule: clamp_to_last_valid_day
+    pre_boundary_inclusive: true
+    post_boundary_inclusive: true
+  project_relevant_commit_rule: >-
+    A default-branch commit at which the target project-boundary manifest
+    exists. Lock presence is evaluated separately and cannot define temporal
+    observability by itself.
+  pre_observation_rule: >-
+    At least one project-relevant default-branch commit exists on or before the
+    calendar date W months before the proxy.
+  post_observation_rule: >-
+    At least one project-relevant default-branch commit exists on or after the
+    calendar date W months after the proxy and no later than the pinned tip.
+  incomplete_history_decision: INDETERMINATE
+
+historical_dependency_evidence:
+  primary_source: complete_pinned_local_git_default_branch_history
+  api_history_role: independent_bounds_and_pagination_cross_check
+  graph_ql_node_cap: none
+  enumerate_paths_from_current_snapshot_only: false
+  enumerate_all_historical_candidate_basenames: true
+  include_root_nested_deleted_and_moved_paths: true
+  historical_pre_dependency_evidence_rule: >-
+    A resolved representation and same-directory target manifest coexist in at
+    least one first-parent default-branch state on or before proxy minus W.
+    This is the construct used by the benchmark-compatible frozen human replay.
+  longitudinal_dependency_observability_rule: >-
+    The resolved representation and a same-directory manifest must coexist in
+    at least one default-branch commit on or before proxy minus W and at least
+    one default-branch commit on or after proxy plus W.
+  rename_detection:
+    git_option: --find-renames=50%
+    threshold_percent: 50
+  copy_detection:
+    git_options: [--find-copies=50%, --find-copies-harder]
+    threshold_percent: 50
+    inheritance_rule: >-
+      A copied path does not inherit pre-copy existence for the destination;
+      source and destination remain separate lineage records.
+  lineage_role: diagnostic_nonmaterial_to_primary_classification
+  primary_state_rule: >-
+    Enumerate exact qualifying path/manifest coexistence from every complete
+    first-parent tree state; do not inherit evidence through a similarity link.
+  movement_rule: directory_renames_are_reconstructed_as_diagnostics
+  negative_gate:
+    require_complete_default_history: true
+    require_all_candidate_paths_enumerated: true
+    require_all_relevant_objects_available: true
+    require_manifest_colocation_checked: true
+    on_any_failure: INDETERMINATE
+
+advisory_processing:
+  sources: [osv-bulk, github-advisory-database]
+  source_snapshots_must_be_pinned_and_hashed: true
+  schema: osv
+  ecosystems: [npm, Maven, PyPI]
+  exclude_withdrawn: true
+  package_normalization:
+    npm: lowercase_scoped_or_unscoped_name_preserving_scope_separator
+    PyPI: pep503_lowercase_and_collapse_hyphen_underscore_dot_to_hyphen
+    Maven: exact_trimmed_group_id_colon_artifact_id_case_preserved
+  explicit_fixed_event: affected_range_event_with_fixed_key
+  preserve_versions_only_entries: true
+  source_local_units:
+    - affected_entry
+    - source_record
+    - source_local_alias_component
+    - package_advisory_pair
+  duplicate_signature: >-
+    source, normalized ecosystem, normalized package name, normalized ordered
+    ranges/events, normalized explicit versions, withdrawn state
+  cross_source_mapping:
+    require_alias_connected_identifier: true
+    require_normalized_package_match: true
+    compare:
+      - affected_range_type
+      - introduced_events
+      - fixed_events
+      - last_affected_events
+      - limit_events
+      - versions_only_representation
+      - withdrawn_state
+      - record_granularity
+    unresolved_rule: preserve_as_unmapped_not_missing_or_incorrect
+  correctness_ranking_permitted: false
+  worked_example_selection: >-
+    For each nonempty discrepancy category, select the lexicographically first
+    public canonical package and connected advisory identifier after all rules
+    are frozen; do not hand-pick examples.
+
+classification:
+  construct_enum: [POSITIVE, NEGATIVE, INDETERMINATE, EXCLUDED, NOT_APPLICABLE]
+  final_state_truth_table:
+    all_required_positive: POSITIVE
+    any_required_indeterminate: INDETERMINATE
+    any_required_negative_and_none_indeterminate: NEGATIVE
+    scientific_exclusion: EXCLUDED
+    structurally_absent_required_construct: NOT_APPLICABLE_STRUCTURAL_CONSTRUCT
+  maven_dependency_lock_construct: NOT_APPLICABLE
+  repository_exclusions:
+    fork: EXCLUDED
+    archived: EXCLUDED
+    disabled: EXCLUDED
+    public_unavailable_or_deleted: INDETERMINATE
+    private_or_access_denied: INDETERMINATE
+    redirect_or_transfer: retain_if_same_node_id_else_indeterminate
+  boolean_collapse_before_aggregation: prohibited
+
+project_relevance:
+  workflow_target_inference_order:
+    - explicit_action_input_or_cli_target
+    - step_working_directory
+    - job_defaults_run_working_directory
+    - workflow_defaults_run_working_directory
+    - repository_root
+  production_project_rule: >-
+    The inferred target must resolve to a declared project boundary with a
+    manifest in that tree state. A boundary under docs/examples/fixtures/tests/
+    generated/vendor-like segments qualifies only when the invocation targets
+    that exact boundary and it has independent build metadata; otherwise role
+    is INDETERMINATE, never automatically positive or negative.
+  dynamic_or_ambiguous_target: INDETERMINATE
+
+dependency_family_scope:
+  primary:
+    - npm_package_lock
+    - yarn_lock
+    - pnpm_lock
+    - bun_lock
+    - poetry_lock
+    - pdm_lock
+    - uv_lock
+    - pipenv_lock
+  diagnostic_only: [strict_pinned_requirements]
+  diagnostic_reason: >-
+    Top-level exact pins are not necessarily a complete resolved transitive
+    state and environment markers make active requirements environment-specific.
+
+interpretation:
+  claim_A: original_bounded_pipeline_did_not_identify_sufficient_evidence
+  claim_B: selected_sources_under_specified_requirements_did_not_jointly_support_design
+  claim_C: public_github_data_generally_cannot_support_design
+  claim_C_allowed: false
+  comparison_pool_statement: >-
+    Raw candidate abundance passed or failed only the numerical pool-size
+    screen; untreated status, overlap, common support, and historical
+    comparability were not evaluated.
+  discovery_incomplete_rule: >-
+    Candidate counts are lower bounds and scarcity/absence claims are
+    prohibited for any unresolved search partition or source enumeration.

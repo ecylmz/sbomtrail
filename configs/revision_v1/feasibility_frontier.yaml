@@ -1,0 +1,88 @@
+schema_version: 1
+frontier_version: feasibility-frontier-2026-08-13-v1
+enumeration: predeclared_discrete_grid
+retain_every_specification: true
+optimize_for_passing_result: false
+
+dimensions:
+  generation_signal_minimum: [20, 50, 100]
+  plausible_history_minimum: [10, 20, 40, 60]
+  historical_dependency_coverage_minimum: [0.40, 0.60, 0.80]
+  explicit_fixed_event_minimum: [0.50, 0.60, 0.70]
+  nominal_pool_minimum: [500, 1000, 2500]
+  nominal_pool_ratio_minimum: [3, 5, 10]
+  observation_window_months: [6, 12]
+  advisory_source_rule: [dual_source, osv_only, ghad_only]
+
+fixed_nonrelaxable_requirements:
+  - candidate_source_and_query_completeness_reported
+  - no_negative_from_incomplete_retrieval
+  - repository_identity_pinned
+  - workflow_invocation_chain_traceable
+  - temporal_history_complete
+  - dependency_history_complete
+  - advisory_snapshot_pinned
+  - all_indeterminate_cases_preserved
+
+metric_contracts:
+  generation_signal_minimum:
+    numerator_unit: unique_canonical_repository_ecosystem_pairs_with_positive_generation_workflow_signal
+  plausible_history_minimum:
+    numerator_unit: unique_positive_signal_pairs_with_positive_temporal_observability
+    denominator: positive_generation_workflow_signal_pairs
+  historical_dependency_coverage_minimum:
+    numerator: temporally_observable_pairs_with_positive_longitudinal_dependency_observability
+    denominator: temporally_observable_pairs_for_which_the_construct_is_applicable
+  explicit_fixed_event_minimum:
+    primary_unit: nonwithdrawn_affected_entry
+    denominator: nonwithdrawn_affected_entries_for_the_ecosystem_in_each_source
+    dual_source_rule: threshold_must_pass_independently_in_osv_and_ghad
+  nominal_pool_minimum:
+    unit: unique_canonical_non_candidate_repository_ecosystem_pairs_in_github_100k
+  nominal_pool_ratio_minimum:
+    numerator: nominal_pool_count
+    denominator: positive_generation_workflow_signal_count
+  observation_window_months:
+    unit: UTC_calendar_months_with_month_end_clamping
+  advisory_source_rule:
+    unit: source_requirement_not_a_correctness_ranking
+
+historical_design_point:
+  generation_signal_minimum: 100
+  plausible_history_minimum: 60
+  historical_dependency_coverage_minimum: 0.80
+  explicit_fixed_event_minimum: 0.70
+  nominal_pool_minimum: 500
+  nominal_pool_ratio_minimum: 5
+  observation_window_months: 12
+  advisory_source_rule: dual_source
+  interpretation: historical_researcher_selected_design_protection_not_external_standard
+
+historical_complexity_screen:
+  historical_design_value: 3
+  revised_frontier_role: contextual_only_not_reestimated
+  reason: >-
+    The original 1-5 measure was human-coded. No new human coding is permitted,
+    and no validated automatic substitute is available, so it is not a revised
+    grid dimension.
+
+result_states:
+  - ALL_NUMERIC_SCREENS_PASS
+  - ONE_OR_MORE_NUMERIC_SCREENS_FAIL
+  - INDETERMINATE_MEASUREMENT
+  - INCOMPLETE_DISCOVERY
+  - NOT_APPLICABLE_STRUCTURAL_CONSTRUCT
+
+comparison_pool_rule: >-
+  The pool dimensions test raw numerical abundance only. They never establish
+  untreated status, overlap, common support, balance, or historical
+  comparability and cannot independently make the outcome design feasible.
+
+reporting:
+  - all_specification_counts_by_ecosystem
+  - transitions_attributable_to_each_dimension
+  - separate_numeric_relaxations_from_advisory_construct_changes
+  - original_historical_design_point
+  - no_cherry_picked_passing_family
+  - indeterminate_and_incomplete_regions
+  - grid_is_not_a_continuous_or_exhaustive_frontier

@@ -1,0 +1,115 @@
+schema_version: 1
+benchmark_version: frozen-human-regression-2026-08-13-v1
+new_human_coding_permitted: false
+label_tuning_permitted: false
+
+inputs:
+  - id: original_human_consensus
+    path: validation/human-audit-pack/adjudication/consensus.json
+    sha256: 5a363228bd43575812ae3069d48e27b6e4f6e2dac91604cb0c16f9aa0b8af9bd
+    roles: [workflow_regression, temporal_regression]
+  - id: original_coder_a
+    path: validation/human-audit-pack/completed-independent/coder-a-decisions.json
+    sha256: 0ca379976deca0e536bd1f26d0a79183cf4365ee5cfff8fedf4940ef37d498ae
+    roles: [workflow_regression, temporal_regression]
+  - id: original_coder_b
+    path: validation/human-audit-pack/completed-independent/coder-b-decisions.json
+    sha256: beaebf6a2cb06dc8d9f4f6b6a0c6f8f47dbef2b06618ec9f0cac2a0d94f61626
+    roles: [workflow_regression, temporal_regression]
+  - id: original_secure_case_mapping
+    path: validation/human-audit-pack/secure-case-mapping.parquet
+    sha256: 8df0548b90967207f3602349679e1bef38901307897a5aeb9c630111a8501a3d
+    roles: [workflow_regression, temporal_regression]
+  - id: original_secure_automatic_measurements
+    path: validation/human-audit-pack/secure-automatic-measurements.parquet
+    sha256: 0a2bb1a9ec7d1ee6325242197f4282b7e3881424e43cc8db01f68e506e35927f
+    roles: [workflow_regression, temporal_regression]
+  - id: original_sampling_frame
+    path: validation/human-audit-pack/sampling-frame.parquet
+    sha256: bc3acd4dc046a2b6dcd3704c31316b9d950d6a444190fe7e140a83fb46dc1b38
+    roles: [workflow_regression, temporal_regression]
+  - id: original_scoring_code
+    path: validation/human-audit-pack/score_human_audit.py
+    sha256: 63b04e93573c99acb02d1e0b281f432516dca7d2bbe2d8ac74852b4e9d7a3712
+    roles: [workflow_regression, temporal_regression]
+  - id: original_human_scored_results
+    path: data/processed/human_validation_results.parquet
+    sha256: b5eab8897a828e4a2f27472835b426268acb482bc18d2e41f83984635f93f96c
+    roles: [workflow_regression, temporal_regression]
+  - id: lock_revalidation_consensus
+    path: validation/lock-path-revalidation-pack/adjudication/consensus.json
+    sha256: 18b170e9e2202f81460257e991f8fc561a86ad005eec3c18cb7105d641484456
+    roles: [lock_regression]
+  - id: forensic_coder_a
+    path: validation/lock-path-forensic-recheck/completed-independent/coder-a-decisions.json
+    sha256: 60fd746dface8704043e0120d9bd3473492e1dcda4364676a88a1c281f34b0c3
+    roles: [lock_regression]
+  - id: forensic_coder_b
+    path: validation/lock-path-forensic-recheck/completed-independent/coder-b-decisions.json
+    sha256: fe2f46ca6d73ce3fed962c85ed8929b8e2630dd135903fd4c2ce1a5460ca513d
+    roles: [lock_regression]
+  - id: combined_lock_results
+    path: data/processed/lock_path_combined_human_results.parquet
+    sha256: 2fc924d1dac6d4913089f715b5690e3527c7a6b2ea3c81e99ad14bb59d59af89
+    roles: [lock_regression]
+  - id: case_repository_mapping
+    path: data/processed/publication_lock_path_reassessment.parquet
+    sha256: a87afbabb15b5a5fcc9be65fe5d2bc354aab7a3932fccb4206df4b318c9354bc
+    roles: [lock_regression_mapping]
+
+benchmark_compatible_lock_replay:
+  construct: historical_pre_dependency_evidence
+  proxy: frozen_reported_original_introduction_proxy_per_case
+  window_months: 12
+  path_families: frozen_original_case_package_families_only
+  project_relevance: frozen_coding_guide_construct
+  purpose: validate_repaired_history_search_module_not_revised_end_to_end_chain
+
+lock_strata:
+  - id: original_positive_human_positive
+    expected_cases: 7
+    required_benchmark_compatible_result: POSITIVE
+  - id: original_negative_human_positive
+    expected_cases: 10
+    required_benchmark_compatible_result: POSITIVE
+  - id: original_negative_human_negative
+    expected_cases: 16
+    required_benchmark_compatible_result: NEGATIVE
+  - id: final_not_assessable
+    expected_cases: 3
+    required_benchmark_compatible_result: >-
+      INDETERMINATE unless a complete default-branch machine ledger supplies a
+      deterministic positive or negative classification under the frozen rule
+
+blocking_gate:
+  applies_to: benchmark_compatible_lock_replay_only
+  minimum_recovered_human_positive: 17
+  maximum_false_positive_against_human_negative: 0
+  unexplained_hash_mismatch: 0
+  post_label_rule_change_allowed: false
+  mismatch_handling: >-
+    Diagnose implementation error, source drift, or construct mismatch at case
+    level. Fix implementation errors without changing frozen scientific rules;
+    record an unresolved construct mismatch as RESIDUAL_BLOCKER.
+
+noncommensurate_revised_constructs:
+  constructs:
+    - revised_first_parent_introduction_proxy
+    - expanded_dependency_families
+    - longitudinal_pre_and_post_dependency_observability
+    - broadened_indirect_invocation_ontology
+  interpretation: >-
+    Frozen human labels do not validate these revised constructs. Validate them
+    with synthetic, invariant, cross-implementation, and replay tests; do not
+    score new-family or shifted-proxy decisions as human false positives.
+
+reporting:
+  required:
+    - case_level_evidence_diff
+    - confusion_matrix_on_33_assessable_lock_cases
+    - per_ecosystem_lock_counts
+    - workflow_case_level_agreement
+    - temporal_case_level_agreement
+    - coverage_and_abstention
+    - source_drift_exclusions
+  prohibited_claim: representative_population_recall

@@ -1,0 +1,246 @@
+schema_version: 1
+ledger_version: evidence-ledger-2026-08-13-v1
+storage: parquet_with_pyarrow_schema_generated_from_this_contract
+stable_id_rule: sha256_of_table_natural_key_canonical_json
+
+enums:
+  decision: [POSITIVE, NEGATIVE, INDETERMINATE, EXCLUDED, NOT_APPLICABLE]
+  final_state: [POSITIVE, NEGATIVE, INDETERMINATE, EXCLUDED, NOT_APPLICABLE_STRUCTURAL_CONSTRUCT]
+  completeness: [COMPLETE, INCOMPLETE, NOT_APPLICABLE]
+
+tables:
+  source_request:
+    primary_key: [run_id, source_request_id]
+    fields:
+      run_id: {type: string, nullable: false}
+      source_request_id: {type: string, nullable: false}
+      source_id: {type: string, nullable: false}
+      source_revision: {type: string, nullable: true}
+      request_locator: {type: string, nullable: false}
+      response_status: {type: int32, nullable: true}
+      etag: {type: string, nullable: true}
+      body_sha256: {type: fixed_binary_32, nullable: true}
+      retrieved_at_utc: {type: timestamp_us_utc, nullable: false, scientific_output: false}
+
+  recall_membership:
+    primary_key: [run_id, recall_membership_id]
+    fields:
+      run_id: {type: string, nullable: false}
+      recall_membership_id: {type: string, nullable: false}
+      recall_source: {type: string, nullable: false}
+      recall_channel: {type: string, nullable: false}
+      query_id: {type: string, nullable: true}
+      partition_id: {type: string, nullable: true}
+      requested_identity: {type: string, nullable: false}
+      source_record_id: {type: string, nullable: true}
+      matched_path: {type: string, nullable: true}
+      matched_blob_sha: {type: string, nullable: true}
+      pagination_complete: {type: bool, nullable: false}
+      cap_hit: {type: bool, nullable: false}
+      retrieval_status: {type: string, nullable: false}
+
+  repository_snapshot:
+    primary_key: [run_id, repository_id]
+    fields:
+      run_id: {type: string, nullable: false}
+      repository_id: {type: string, nullable: false}
+      requested_identity: {type: string, nullable: false}
+      normalized_requested_identity: {type: string, nullable: false}
+      canonical_repository: {type: string, nullable: true}
+      github_node_id: {type: string, nullable: true}
+      github_database_id: {type: int64, nullable: true}
+      redirect_alias_status: {type: string, nullable: false}
+      html_url: {type: string, nullable: true}
+      default_branch: {type: string, nullable: true}
+      pinned_default_tip_sha: {type: string, nullable: true}
+      pinned_tip_committer_date: {type: timestamp_us_utc, nullable: true}
+      fork: {type: bool, nullable: true}
+      archived: {type: bool, nullable: true}
+      disabled: {type: bool, nullable: true}
+      retrieval_complete: {type: bool, nullable: false}
+      failure_reason: {type: string, nullable: true}
+
+  project_boundary:
+    primary_key: [run_id, project_boundary_id]
+    foreign_keys:
+      repository_id: repository_snapshot.repository_id
+    fields:
+      run_id: {type: string, nullable: false}
+      project_boundary_id: {type: string, nullable: false}
+      repository_id: {type: string, nullable: false}
+      ecosystem: {type: string, nullable: false}
+      project_directory: {type: string, nullable: false}
+      manifest_path: {type: string, nullable: false}
+      manifest_blob_sha: {type: string, nullable: false}
+      manifest_commit_sha: {type: string, nullable: false}
+      nested_depth: {type: int32, nullable: false}
+      project_role: {type: string, nullable: false}
+
+  workflow_invocation:
+    primary_key: [run_id, workflow_invocation_id]
+    foreign_keys:
+      repository_id: repository_snapshot.repository_id
+      project_boundary_id: project_boundary.project_boundary_id
+    fields:
+      run_id: {type: string, nullable: false}
+      workflow_invocation_id: {type: string, nullable: false}
+      repository_id: {type: string, nullable: false}
+      project_boundary_id: {type: string, nullable: true}
+      ecosystem: {type: string, nullable: false}
+      workflow_path: {type: string, nullable: false}
+      workflow_commit_sha: {type: string, nullable: false}
+      workflow_blob_sha: {type: string, nullable: false}
+      invocation_class: {type: string, nullable: false}
+      generator_id: {type: string, nullable: true}
+      matched_ast_location: {type: string, nullable: true}
+      invocation_chain_json: {type: string, nullable: false}
+      target_scope: {type: string, nullable: true}
+      classification: {type: enum_decision, nullable: false}
+      reason_code: {type: string, nullable: false}
+      resolution_complete: {type: bool, nullable: false}
+
+  temporal_evidence:
+    primary_key: [run_id, temporal_evidence_id]
+    foreign_keys:
+      repository_id: repository_snapshot.repository_id
+      workflow_invocation_id: workflow_invocation.workflow_invocation_id
+    fields:
+      run_id: {type: string, nullable: false}
+      temporal_evidence_id: {type: string, nullable: false}
+      repository_id: {type: string, nullable: false}
+      workflow_invocation_id: {type: string, nullable: false}
+      ecosystem: {type: string, nullable: false}
+      introduction_proxy_commit: {type: string, nullable: true}
+      introduction_proxy_committer_date: {type: timestamp_us_utc, nullable: true}
+      observation_window_months: {type: int32, nullable: false}
+      pre_boundary_commit: {type: string, nullable: true}
+      post_boundary_commit: {type: string, nullable: true}
+      traversal_complete: {type: bool, nullable: false}
+      classification: {type: enum_decision, nullable: false}
+      reason_code: {type: string, nullable: false}
+
+  dependency_path_lineage:
+    primary_key: [run_id, dependency_lineage_id]
+    foreign_keys:
+      repository_id: repository_snapshot.repository_id
+      project_boundary_id: project_boundary.project_boundary_id
+    fields:
+      run_id: {type: string, nullable: false}
+      dependency_lineage_id: {type: string, nullable: false}
+      repository_id: {type: string, nullable: false}
+      project_boundary_id: {type: string, nullable: false}
+      ecosystem: {type: string, nullable: false}
+      dependency_family: {type: string, nullable: false}
+      historical_path: {type: string, nullable: false}
+      first_commit: {type: string, nullable: false}
+      last_commit: {type: string, nullable: false}
+      manifest_colocated_commits_json: {type: string, nullable: false}
+      rename_copy_movement_diagnostics_json: {type: string, nullable: false}
+      objects_complete: {type: bool, nullable: false}
+      traversal_complete: {type: bool, nullable: false}
+      qualifying_pre_evidence: {type: bool, nullable: false}
+      qualifying_post_evidence: {type: bool, nullable: false}
+      reason_code: {type: string, nullable: false}
+
+  advisory_entry:
+    primary_key: [run_id, advisory_entry_id]
+    fields:
+      run_id: {type: string, nullable: false}
+      advisory_entry_id: {type: string, nullable: false}
+      advisory_source: {type: string, nullable: false}
+      source_advisory_id: {type: string, nullable: false}
+      aliases_json: {type: string, nullable: false}
+      withdrawn: {type: bool, nullable: false}
+      ecosystem: {type: string, nullable: false}
+      normalized_package_name: {type: string, nullable: false}
+      affected_entry_index: {type: int32, nullable: false}
+      normalized_events_json: {type: string, nullable: false}
+      duplicate_signature: {type: string, nullable: false}
+      alias_component_id: {type: string, nullable: false}
+      cross_source_mapping_id: {type: string, nullable: true}
+      discrepancy_category: {type: string, nullable: true}
+
+  classification_decision:
+    primary_key: [run_id, classification_id]
+    foreign_keys:
+      repository_id: repository_snapshot.repository_id
+    fields:
+      run_id: {type: string, nullable: false}
+      classification_id: {type: string, nullable: false}
+      repository_id: {type: string, nullable: false}
+      ecosystem: {type: string, nullable: false}
+      observation_window_months: {type: int32, nullable: false}
+      workflow_classification: {type: enum_decision, nullable: false}
+      temporal_classification: {type: enum_decision, nullable: false}
+      dependency_classification: {type: enum_decision, nullable: false}
+      advisory_classification: {type: enum_decision, nullable: false}
+      retrieval_completeness: {type: enum_completeness, nullable: false}
+      final_classification: {type: enum_final_state, nullable: false}
+      reason_code: {type: string, nullable: false}
+
+  classification_evidence:
+    primary_key: [run_id, classification_id, evidence_table, evidence_record_id]
+    foreign_keys:
+      classification_id: classification_decision.classification_id
+    fields:
+      run_id: {type: string, nullable: false}
+      classification_id: {type: string, nullable: false}
+      evidence_table: {type: string, nullable: false}
+      evidence_record_id: {type: string, nullable: false}
+      evidence_role: {type: string, nullable: false}
+
+  record_provenance:
+    primary_key: [run_id, evidence_table, evidence_record_id, source_request_id]
+    foreign_keys:
+      source_request_id: source_request.source_request_id
+    fields:
+      run_id: {type: string, nullable: false}
+      evidence_table: {type: string, nullable: false}
+      evidence_record_id: {type: string, nullable: false}
+      source_request_id: {type: string, nullable: false}
+      code_commit: {type: string, nullable: false}
+      config_bundle_sha256: {type: fixed_binary_32, nullable: false}
+
+  failure_exclusion:
+    primary_key: [run_id, failure_id]
+    fields:
+      run_id: {type: string, nullable: false}
+      failure_id: {type: string, nullable: false}
+      repository_id: {type: string, nullable: true}
+      ecosystem: {type: string, nullable: true}
+      stage: {type: string, nullable: false}
+      error_class: {type: string, nullable: false}
+      retry_count: {type: int32, nullable: false}
+      retry_exhausted: {type: bool, nullable: false}
+      completeness_consequence: {type: string, nullable: false}
+      classification_consequence: {type: enum_decision, nullable: false}
+
+  run_manifest:
+    primary_key: [run_id]
+    fields:
+      run_id: {type: string, nullable: false}
+      mode: {type: string, nullable: false}
+      started_at: {type: timestamp_us_utc, nullable: false}
+      completed_at: {type: timestamp_us_utc, nullable: true}
+      code_commit: {type: string, nullable: false}
+      config_hashes_json: {type: string, nullable: false}
+      source_hashes_json: {type: string, nullable: false}
+      software_versions_json: {type: string, nullable: false}
+      output_content_hashes_json: {type: string, nullable: true}
+
+integrity_invariants:
+  - every_primary_and_foreign_key_column_is_declared_and_nonnullable_where_required
+  - every_aggregate_row_reconciles_to_classification_decisions
+  - every_classification_has_normalized_classification_evidence_links
+  - every_scientific_record_has_record_provenance
+  - negative_requires_all_material_completeness_flags_true
+  - indeterminate_is_never_collapsed_to_negative
+  - excluded_has_a_versioned_reason_code
+  - requested_and_canonical_identity_are_both_preserved
+  - scientific_tables_exclude_retrieval_and_runtime_timestamps
+
+public_release_policy:
+  publish: [repository_identity_and_url, github_node_id, public_commit_sha_and_permalink, workflow_and_dependency_paths, derived_invocation_and_reason_codes, completeness_and_failure_states, source_request_locator_without_credentials, request_status_etag_and_body_sha256, code_config_and_source_revisions, final_deterministic_classification]
+  withhold_by_default: [authentication_headers_or_tokens, personal_email, personal_profile_payloads, raw_api_response_bodies, source_code_excerpts, unlicensed_upstream_archives, coder_identifying_forms_not_needed_for_regression]
+  substitute_for_withheld: [immutable_permalink, path_and_commit_sha, content_hash, request_endpoint_and_parameters, refetch_command]
+  required_documentation: [field_level_reason_for_every_withheld_field, upstream_license_and_provenance, privacy_and_takedown_contact, open_access_research_condition]

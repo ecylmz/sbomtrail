@@ -1,0 +1,74 @@
+"""Plan or explicitly execute revised partitioned GitHub candidate discovery."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+from dataclasses import asdict
+from pathlib import Path
+
+from sbomtrail.logging import configure_logging
+from sbomtrail.revision.discovery import load_discovery_config
+from sbomtrail.revision.github_discovery import (
+    DiscoveryCheckpointStore,
+    GitHubCodeSearchClient,
+    GitHubDiscoveryOrchestrator,
+    ImmutableResponseCache,
+)
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--config",
+        type=Path,
+        default=Path("configs/revision_v1/discovery_queries.yaml"),
+    )
+    parser.add_argument(
+        "--cache",
+        type=Path,
+        default=Path("data/cache/github/revision-v1-discovery"),
+    )
+    parser.add_argument(
+        "--execute",
+        action="store_true",
+        help="perform the scientific retrieval; omission produces a network-free dry run",
+    )
+    return parser.parse_args()
+
+
+def main() -> int:
+    args = parse_args()
+    configure_logging()
+    config = load_discovery_config(args.config)
+    if not args.execute:
+        plan = GitHubDiscoveryOrchestrator(config, None).dry_run()
+        print(json.dumps(asdict(plan), indent=2, sort_keys=True))
+        return 0
+
+    token = os.environ.get("GITHUB_TOKEN")
+    if not token:
+        raise SystemExit("GITHUB_TOKEN is required only with --execute")
+    cache = ImmutableResponseCache(args.cache)
+    checkpoints = DiscoveryCheckpointStore(args.cache / "checkpoints", config.sha256)
+    with GitHubCodeSearchClient(
+        token=token,
+        api_version=config.github_api_version,
+        cache=cache,
+        retry_schedule_seconds=config.retry_schedule_seconds,
+    ) as client:
+        result = GitHubDiscoveryOrchestrator(config, client, checkpoints).run()
+    summary = {
+        "complete": result.complete,
+        "config_sha256": result.config_sha256,
+        "failure_count": len(result.failures),
+        "membership_count": len(result.diagnostics.memberships),
+        "unique_repository_count": result.diagnostics.unique_repository_count,
+    }
+    print(json.dumps(summary, indent=2, sort_keys=True))
+    return 0 if result.complete else 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

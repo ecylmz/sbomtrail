@@ -1,0 +1,130 @@
+schema_version: 1
+manifest_version: discovery-queries-2026-08-13-v1
+endpoint: /search/code
+github_api_version: "2026-03-10"
+per_page: 100
+maximum_addressable_results_per_query: 1000
+indexed_branch_scope: default_branch_only
+global_unique_repository_limit: none
+query_order_invariance_scope: frozen_response_set_only
+platform_index_scope:
+  default_branch_only: true
+  file_size_rule: files_strictly_smaller_than_384_KiB
+  maximum_included_file_size_bytes: 393215
+  repository_file_count_limit: fewer_than_500000_files
+  archived_repositories_indexed: false
+  activity_and_returnability_filter_applies: true
+  special_characters_may_be_ignored: true
+  consequence: platform_limited_recall_universe_not_github_wide_enumeration
+live_snapshot_stability:
+  repeat_all_partition_boundaries_at_run_end: true
+  compare_total_count_and_blob_keys: true
+  changed_partition_rule: SOURCE_DRIFT_INCOMPLETE
+
+partition_algorithm:
+  initial_file_size_range_bytes: [0, 393215]
+  qualifier_template: "size:{minimum}..{maximum}"
+  rule: >-
+    Execute the unpartitioned base query for diagnostics. If total_count is at
+    most 1000 and incomplete_results is false, retrieve every page. Otherwise
+    recursively bisect the inclusive file-size interval at its integer midpoint
+    and retrieve every child partition. Stop only when each partition is
+    complete and at most 1000, or when a one-byte bucket remains over the cap.
+  one_byte_bucket_over_cap: discovery_incomplete
+  incomplete_results_true: retry_then_discovery_incomplete
+  maximum_retries: 5
+  retry_schedule_seconds: [1, 2, 4, 8, 16]
+  secondary_rate_limit_rule: honor_retry_after_then_resume
+  deduplicate_blob_key: [repository_node_id, path, blob_sha]
+  preserve_membership_key: [query_id, partition_id, repository_node_id, path, blob_sha]
+
+iterative_reverse_call_search:
+  enabled: true
+  coordinate_rule: literal_uses_owner_repository_path_at_prefix
+  termination: no_new_verified_qualifying_coordinates
+  partition_algorithm: same_as_leaf_queries
+  unresolved_iteration_rule: discovery_incomplete
+
+queries:
+  - {id: wf_anchore_action, channel: workflow_direct_action, query: '"anchore/sbom-action@" path:.github/workflows'}
+  - {id: wf_microsoft_repo, channel: workflow_direct_cli, query: '"microsoft/sbom-tool" path:.github/workflows'}
+  - {id: wf_microsoft_cli, channel: workflow_direct_cli, query: '"sbom-tool" "generate" path:.github/workflows'}
+  - {id: wf_syft_spdx, channel: workflow_direct_cli, query: '"syft" "spdx-json" path:.github/workflows'}
+  - {id: wf_syft_cdx, channel: workflow_direct_cli, query: '"syft" "cyclonedx-json" path:.github/workflows'}
+  - {id: wf_syft_legacy_packages, channel: workflow_direct_cli, query: '"syft packages" path:.github/workflows'}
+  - {id: wf_syft_legacy_scan, channel: workflow_direct_cli, query: '"syft scan" path:.github/workflows'}
+  - {id: wf_cyclonedx_npm, channel: workflow_direct_cli, query: '"cyclonedx-npm" path:.github/workflows'}
+  - {id: wf_cyclonedx_npm_package, channel: workflow_direct_cli, query: '"@cyclonedx/cyclonedx-npm" path:.github/workflows'}
+  - {id: wf_cyclonedx_pnpm, channel: workflow_direct_cli, query: '"cyclonedx-pnpm" path:.github/workflows'}
+  - {id: wf_cyclonedx_yarn, channel: workflow_direct_cli, query: '"cyclonedx-yarn" path:.github/workflows'}
+  - {id: wf_cyclonedx_python, channel: workflow_direct_cli, query: '"cyclonedx-py" path:.github/workflows'}
+  - {id: wf_cyclonedx_python_module, channel: workflow_direct_cli, query: '"cyclonedx_py" path:.github/workflows'}
+  - {id: wf_cyclonedx_node_action, channel: workflow_direct_action, query: '"CycloneDX/gh-node-module-generatebom@" path:.github/workflows'}
+  - {id: wf_cyclonedx_python_action, channel: workflow_direct_action, query: '"CycloneDX/gh-python-generate-sbom@" path:.github/workflows'}
+  - {id: wf_cdxgen_action, channel: workflow_direct_action, query: '"CycloneDX/cdxgen-action@" path:.github/workflows'}
+  - {id: wf_cyclonedx_maven_plugin, channel: workflow_direct_cli, query: '"cyclonedx-maven-plugin" path:.github/workflows'}
+  - {id: wf_cyclonedx_maven_goal, channel: workflow_direct_cli, query: '"makeAggregateBom" path:.github/workflows'}
+  - {id: wf_cdxgen, channel: workflow_direct_cli, query: '"cdxgen" path:.github/workflows'}
+  - {id: wf_spdx_generator, channel: workflow_direct_cli, query: '"spdx-sbom-generator" path:.github/workflows'}
+  - {id: wf_trivy_cyclonedx, channel: workflow_direct_cli, query: '"trivy" "cyclonedx" path:.github/workflows'}
+  - {id: wf_trivy_spdx, channel: workflow_direct_cli, query: '"trivy" "spdx" path:.github/workflows'}
+  - {id: wf_trivy_action, channel: workflow_direct_action, query: '"aquasecurity/trivy-action@" path:.github/workflows'}
+
+  - {id: make_microsoft, channel: make_or_task_definition, query: '"sbom-tool" "generate" language:Makefile'}
+  - {id: make_syft_spdx, channel: make_or_task_definition, query: '"syft" "spdx-json" language:Makefile'}
+  - {id: make_syft_cdx, channel: make_or_task_definition, query: '"syft" "cyclonedx-json" language:Makefile'}
+  - {id: make_cdxgen, channel: make_or_task_definition, query: '"cdxgen" language:Makefile'}
+  - {id: make_spdx_generator, channel: make_or_task_definition, query: '"spdx-sbom-generator" language:Makefile'}
+  - {id: make_trivy_cdx, channel: make_or_task_definition, query: '"trivy" "cyclonedx" language:Makefile'}
+
+  - {id: package_cyclonedx_npm, channel: package_script_definition, query: '"@cyclonedx/cyclonedx-npm" filename:package.json'}
+  - {id: package_cyclonedx_pnpm, channel: package_script_definition, query: '"@cyclonedx/cyclonedx-pnpm" filename:package.json'}
+  - {id: package_cyclonedx_yarn, channel: package_script_definition, query: '"@cyclonedx/cyclonedx-yarn" filename:package.json'}
+  - {id: package_cdxgen, channel: package_script_definition, query: '"@cyclonedx/cdxgen" filename:package.json'}
+  - {id: package_syft_spdx, channel: package_script_definition, query: '"syft" "spdx-json" filename:package.json'}
+  - {id: package_syft_cdx, channel: package_script_definition, query: '"syft" "cyclonedx-json" filename:package.json'}
+
+  - {id: shell_microsoft, channel: project_shell_script, query: '"sbom-tool" "generate" language:Shell'}
+  - {id: shell_syft_spdx, channel: project_shell_script, query: '"syft" "spdx-json" language:Shell'}
+  - {id: shell_syft_cdx, channel: project_shell_script, query: '"syft" "cyclonedx-json" language:Shell'}
+  - {id: shell_cyclonedx_npm, channel: project_shell_script, query: '"cyclonedx-npm" language:Shell'}
+  - {id: shell_cyclonedx_python, channel: project_shell_script, query: '"cyclonedx-py" language:Shell'}
+  - {id: shell_cdxgen, channel: project_shell_script, query: '"cdxgen" language:Shell'}
+  - {id: shell_spdx_generator, channel: project_shell_script, query: '"spdx-sbom-generator" language:Shell'}
+  - {id: shell_trivy_cdx, channel: project_shell_script, query: '"trivy" "cyclonedx" language:Shell'}
+  - {id: shell_trivy_spdx, channel: project_shell_script, query: '"trivy" "spdx" language:Shell'}
+
+  - {id: powershell_microsoft, channel: project_powershell_script, query: '"sbom-tool" "generate" language:PowerShell'}
+  - {id: powershell_syft_spdx, channel: project_powershell_script, query: '"syft" "spdx-json" language:PowerShell'}
+  - {id: powershell_syft_cdx, channel: project_powershell_script, query: '"syft" "cyclonedx-json" language:PowerShell'}
+  - {id: powershell_cdxgen, channel: project_powershell_script, query: '"cdxgen" language:PowerShell'}
+  - {id: powershell_spdx_generator, channel: project_powershell_script, query: '"spdx-sbom-generator" language:PowerShell'}
+  - {id: powershell_trivy_cdx, channel: project_powershell_script, query: '"trivy" "cyclonedx" language:PowerShell'}
+
+  - {id: composite_anchore, channel: local_composite_action_definition, query: '"anchore/sbom-action@" filename:action.yml'}
+  - {id: composite_anchore_yaml, channel: local_composite_action_definition, query: '"anchore/sbom-action@" filename:action.yaml'}
+  - {id: pom_cyclonedx_plugin, channel: maven_plugin_definition, query: '"org.cyclonedx" "cyclonedx-maven-plugin" filename:pom.xml'}
+  - {id: just_syft, channel: just_task_definition, query: '"syft" "spdx-json" filename:Justfile'}
+  - {id: just_cdxgen, channel: just_task_definition, query: '"cdxgen" filename:Justfile'}
+  - {id: task_syft, channel: go_task_definition, query: '"syft" "spdx-json" filename:Taskfile.yml'}
+  - {id: task_syft_yaml, channel: go_task_definition, query: '"syft" "spdx-json" filename:Taskfile.yaml'}
+  - {id: task_cdxgen, channel: go_task_definition, query: '"cdxgen" filename:Taskfile.yml'}
+  - {id: anyfile_sbom_tool, channel: extensionless_or_other_script, query: '"sbom-tool" "generate"'}
+  - {id: anyfile_syft_spdx, channel: extensionless_or_other_script, query: '"syft" "spdx-json"'}
+  - {id: anyfile_cyclonedx_npm, channel: extensionless_or_other_script, query: '"@cyclonedx/cyclonedx-npm"'}
+  - {id: anyfile_cdxgen, channel: extensionless_or_other_script, query: '"@cyclonedx/cdxgen"'}
+
+diagnostics:
+  required:
+    - cumulative_unique_repositories_in_declared_channel_order
+    - order_independent_unique_union
+    - marginal_unique_repositories_per_query
+    - marginal_unique_repositories_per_channel
+    - query_overlap_matrix
+    - channel_overlap_matrix
+    - partition_completeness
+    - cap_collision_count
+    - qualifying_candidates_by_channel
+  saturation_claim_rule: >-
+    A saturation claim is prohibited when any partition is incomplete; a
+    flattening cumulative-yield curve is descriptive and not proof of recall.
