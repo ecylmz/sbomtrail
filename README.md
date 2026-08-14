@@ -439,7 +439,8 @@ self-consistent artifact package and all of its hashes.
 The previously released aggregate artifact is archived as `v1` at
 [Zenodo](https://doi.org/10.5281/zenodo.21508133). That DOI identifies only the
 superseded aggregate package; it does not archive this source-to-evidence
-pipeline. Cite the version-specific DOI attached to the `v2.0.0` release.
+pipeline. The `v2.0.0` measurement-validity artifact is archived under the
+version-specific DOI [10.5281/zenodo.21934159](https://doi.org/10.5281/zenodo.21934159).
 
 Original code is MIT-licensed. Author-created derived data and documentation
 are CC BY 4.0. Upstream artifacts retain their own terms.
