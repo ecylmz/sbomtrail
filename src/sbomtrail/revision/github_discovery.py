@@ -41,6 +41,7 @@ from .discovery import (
     compare_search_boundaries,
     membership_diagnostics,
     partition_action,
+    workflow_path_in_scope,
 )
 
 _RETRYABLE_STATUS = frozenset({429, 500, 502, 503, 504})
@@ -188,6 +189,7 @@ class RetrievalFailureKind(StrEnum):
     CAP_COLLISION = "CAP_COLLISION"
     PAGINATION = "PAGINATION"
     SOURCE_DRIFT = "SOURCE_DRIFT"
+    QUERY_SCOPE_VIOLATION = "QUERY_SCOPE_VIOLATION"
 
 
 @dataclass(frozen=True)
@@ -1390,6 +1392,20 @@ class GitHubDiscoveryOrchestrator:
         if not isinstance(total_count, int) or isinstance(total_count, bool) or total_count < 0:
             raise _invalid_response(query.query_id, partition_id, 1, "invalid total_count")
         items = _items(first, query.query_id, partition_id, 1)
+        if any(
+            isinstance(item.get("path"), str)
+            and not workflow_path_in_scope(query, str(item["path"]))
+            for item in items
+        ):
+            raise GitHubRetrievalError(
+                RetrievalFailure(
+                    RetrievalFailureKind.QUERY_SCOPE_VIOLATION,
+                    query.query_id,
+                    partition_id,
+                    1,
+                    "returned path is outside the declared workflow extension family",
+                )
+            )
         keys = _blob_keys(items, query.query_id, partition_id, 1)
         if role != "START_PROBE" and (
             total_count > self.config.per_page

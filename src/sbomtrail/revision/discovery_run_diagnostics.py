@@ -22,6 +22,7 @@ from sbomtrail.revision.discovery import (
     SearchBoundarySnapshot,
     compare_search_boundaries,
     membership_diagnostics,
+    workflow_path_in_scope,
 )
 from sbomtrail.revision.evidence_ledger import canonical_json
 from sbomtrail.revision.github_discovery import (
@@ -862,6 +863,12 @@ def _replay_v4_lineage(
             raise DiscoveryDiagnosticError("RECEIPT_TOTAL_COUNT_INVALID")
         if not isinstance(items, list) or not all(isinstance(item, dict) for item in items):
             raise DiscoveryDiagnosticError("RECEIPT_ITEMS_INVALID")
+        if any(
+            isinstance(item.get("path"), str)
+            and not workflow_path_in_scope(query, str(item["path"]))
+            for item in items
+        ):
+            raise DiscoveryDiagnosticError("QUERY_SCOPE_VIOLATION")
         if role == "START_PROBE":
             probes[partition_id] = total
             continue

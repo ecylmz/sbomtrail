@@ -1,5 +1,5 @@
 schema_version: 1
-manifest_version: discovery-queries-2026-08-13-v4
+manifest_version: discovery-queries-2026-08-14-v5
 endpoint: /search/code
 github_api_version: "2026-03-10"
 per_page: 100
@@ -55,29 +55,52 @@ iterative_reverse_call_search:
   caller_acquisition: canonicalize_pin_and_verify_exact_git_snapshot
 
 queries:
-  - {id: wf_anchore_action, channel: workflow_direct_action, query: '"anchore/sbom-action@" path:.github/workflows'}
-  - {id: wf_microsoft_repo, channel: workflow_direct_cli, query: '"microsoft/sbom-tool" path:.github/workflows'}
-  - {id: wf_microsoft_cli, channel: workflow_direct_cli, query: '"sbom-tool" "generate" path:.github/workflows'}
-  - {id: wf_syft_spdx, channel: workflow_direct_cli, query: '"syft" "spdx-json" path:.github/workflows'}
-  - {id: wf_syft_cdx, channel: workflow_direct_cli, query: '"syft" "cyclonedx-json" path:.github/workflows'}
-  - {id: wf_syft_legacy_packages, channel: workflow_direct_cli, query: '"syft packages" path:.github/workflows'}
-  - {id: wf_syft_legacy_scan, channel: workflow_direct_cli, query: '"syft scan" path:.github/workflows'}
-  - {id: wf_cyclonedx_npm, channel: workflow_direct_cli, query: '"cyclonedx-npm" path:.github/workflows'}
-  - {id: wf_cyclonedx_npm_package, channel: workflow_direct_cli, query: '"@cyclonedx/cyclonedx-npm" path:.github/workflows'}
-  - {id: wf_cyclonedx_pnpm, channel: workflow_direct_cli, query: '"cyclonedx-pnpm" path:.github/workflows'}
-  - {id: wf_cyclonedx_yarn, channel: workflow_direct_cli, query: '"cyclonedx-yarn" path:.github/workflows'}
-  - {id: wf_cyclonedx_python, channel: workflow_direct_cli, query: '"cyclonedx-py" path:.github/workflows'}
-  - {id: wf_cyclonedx_python_module, channel: workflow_direct_cli, query: '"cyclonedx_py" path:.github/workflows'}
-  - {id: wf_cyclonedx_node_action, channel: workflow_direct_action, query: '"CycloneDX/gh-node-module-generatebom@" path:.github/workflows'}
-  - {id: wf_cyclonedx_python_action, channel: workflow_direct_action, query: '"CycloneDX/gh-python-generate-sbom@" path:.github/workflows'}
-  - {id: wf_cdxgen_action, channel: workflow_direct_action, query: '"CycloneDX/cdxgen-action@" path:.github/workflows'}
-  - {id: wf_cyclonedx_maven_plugin, channel: workflow_direct_cli, query: '"cyclonedx-maven-plugin" path:.github/workflows'}
-  - {id: wf_cyclonedx_maven_goal, channel: workflow_direct_cli, query: '"makeAggregateBom" path:.github/workflows'}
-  - {id: wf_cdxgen, channel: workflow_direct_cli, query: '"cdxgen" path:.github/workflows'}
-  - {id: wf_spdx_generator, channel: workflow_direct_cli, query: '"spdx-sbom-generator" path:.github/workflows'}
-  - {id: wf_trivy_cyclonedx, channel: workflow_direct_cli, query: '"trivy" "cyclonedx" path:.github/workflows'}
-  - {id: wf_trivy_spdx, channel: workflow_direct_cli, query: '"trivy" "spdx" path:.github/workflows'}
-  - {id: wf_trivy_action, channel: workflow_direct_action, query: '"aquasecurity/trivy-action@" path:.github/workflows'}
+  - {id: wf_anchore_action__path_yml, base_query_id: wf_anchore_action, extension_family: yml, channel: workflow_direct_action, query: '"anchore/sbom-action@" path:/.github/workflows/*.yml'}
+  - {id: wf_anchore_action__path_yaml, base_query_id: wf_anchore_action, extension_family: yaml, channel: workflow_direct_action, query: '"anchore/sbom-action@" path:/.github/workflows/*.yaml'}
+  - {id: wf_microsoft_repo__path_yml, base_query_id: wf_microsoft_repo, extension_family: yml, channel: workflow_direct_cli, query: '"microsoft/sbom-tool" path:/.github/workflows/*.yml'}
+  - {id: wf_microsoft_repo__path_yaml, base_query_id: wf_microsoft_repo, extension_family: yaml, channel: workflow_direct_cli, query: '"microsoft/sbom-tool" path:/.github/workflows/*.yaml'}
+  - {id: wf_microsoft_cli__path_yml, base_query_id: wf_microsoft_cli, extension_family: yml, channel: workflow_direct_cli, query: '"sbom-tool" "generate" path:/.github/workflows/*.yml'}
+  - {id: wf_microsoft_cli__path_yaml, base_query_id: wf_microsoft_cli, extension_family: yaml, channel: workflow_direct_cli, query: '"sbom-tool" "generate" path:/.github/workflows/*.yaml'}
+  - {id: wf_syft_spdx__path_yml, base_query_id: wf_syft_spdx, extension_family: yml, channel: workflow_direct_cli, query: '"syft" "spdx-json" path:/.github/workflows/*.yml'}
+  - {id: wf_syft_spdx__path_yaml, base_query_id: wf_syft_spdx, extension_family: yaml, channel: workflow_direct_cli, query: '"syft" "spdx-json" path:/.github/workflows/*.yaml'}
+  - {id: wf_syft_cdx__path_yml, base_query_id: wf_syft_cdx, extension_family: yml, channel: workflow_direct_cli, query: '"syft" "cyclonedx-json" path:/.github/workflows/*.yml'}
+  - {id: wf_syft_cdx__path_yaml, base_query_id: wf_syft_cdx, extension_family: yaml, channel: workflow_direct_cli, query: '"syft" "cyclonedx-json" path:/.github/workflows/*.yaml'}
+  - {id: wf_syft_legacy_packages__path_yml, base_query_id: wf_syft_legacy_packages, extension_family: yml, channel: workflow_direct_cli, query: '"syft packages" path:/.github/workflows/*.yml'}
+  - {id: wf_syft_legacy_packages__path_yaml, base_query_id: wf_syft_legacy_packages, extension_family: yaml, channel: workflow_direct_cli, query: '"syft packages" path:/.github/workflows/*.yaml'}
+  - {id: wf_syft_legacy_scan__path_yml, base_query_id: wf_syft_legacy_scan, extension_family: yml, channel: workflow_direct_cli, query: '"syft scan" path:/.github/workflows/*.yml'}
+  - {id: wf_syft_legacy_scan__path_yaml, base_query_id: wf_syft_legacy_scan, extension_family: yaml, channel: workflow_direct_cli, query: '"syft scan" path:/.github/workflows/*.yaml'}
+  - {id: wf_cyclonedx_npm__path_yml, base_query_id: wf_cyclonedx_npm, extension_family: yml, channel: workflow_direct_cli, query: '"cyclonedx-npm" path:/.github/workflows/*.yml'}
+  - {id: wf_cyclonedx_npm__path_yaml, base_query_id: wf_cyclonedx_npm, extension_family: yaml, channel: workflow_direct_cli, query: '"cyclonedx-npm" path:/.github/workflows/*.yaml'}
+  - {id: wf_cyclonedx_npm_package__path_yml, base_query_id: wf_cyclonedx_npm_package, extension_family: yml, channel: workflow_direct_cli, query: '"@cyclonedx/cyclonedx-npm" path:/.github/workflows/*.yml'}
+  - {id: wf_cyclonedx_npm_package__path_yaml, base_query_id: wf_cyclonedx_npm_package, extension_family: yaml, channel: workflow_direct_cli, query: '"@cyclonedx/cyclonedx-npm" path:/.github/workflows/*.yaml'}
+  - {id: wf_cyclonedx_pnpm__path_yml, base_query_id: wf_cyclonedx_pnpm, extension_family: yml, channel: workflow_direct_cli, query: '"cyclonedx-pnpm" path:/.github/workflows/*.yml'}
+  - {id: wf_cyclonedx_pnpm__path_yaml, base_query_id: wf_cyclonedx_pnpm, extension_family: yaml, channel: workflow_direct_cli, query: '"cyclonedx-pnpm" path:/.github/workflows/*.yaml'}
+  - {id: wf_cyclonedx_yarn__path_yml, base_query_id: wf_cyclonedx_yarn, extension_family: yml, channel: workflow_direct_cli, query: '"cyclonedx-yarn" path:/.github/workflows/*.yml'}
+  - {id: wf_cyclonedx_yarn__path_yaml, base_query_id: wf_cyclonedx_yarn, extension_family: yaml, channel: workflow_direct_cli, query: '"cyclonedx-yarn" path:/.github/workflows/*.yaml'}
+  - {id: wf_cyclonedx_python__path_yml, base_query_id: wf_cyclonedx_python, extension_family: yml, channel: workflow_direct_cli, query: '"cyclonedx-py" path:/.github/workflows/*.yml'}
+  - {id: wf_cyclonedx_python__path_yaml, base_query_id: wf_cyclonedx_python, extension_family: yaml, channel: workflow_direct_cli, query: '"cyclonedx-py" path:/.github/workflows/*.yaml'}
+  - {id: wf_cyclonedx_python_module__path_yml, base_query_id: wf_cyclonedx_python_module, extension_family: yml, channel: workflow_direct_cli, query: '"cyclonedx_py" path:/.github/workflows/*.yml'}
+  - {id: wf_cyclonedx_python_module__path_yaml, base_query_id: wf_cyclonedx_python_module, extension_family: yaml, channel: workflow_direct_cli, query: '"cyclonedx_py" path:/.github/workflows/*.yaml'}
+  - {id: wf_cyclonedx_node_action__path_yml, base_query_id: wf_cyclonedx_node_action, extension_family: yml, channel: workflow_direct_action, query: '"CycloneDX/gh-node-module-generatebom@" path:/.github/workflows/*.yml'}
+  - {id: wf_cyclonedx_node_action__path_yaml, base_query_id: wf_cyclonedx_node_action, extension_family: yaml, channel: workflow_direct_action, query: '"CycloneDX/gh-node-module-generatebom@" path:/.github/workflows/*.yaml'}
+  - {id: wf_cyclonedx_python_action__path_yml, base_query_id: wf_cyclonedx_python_action, extension_family: yml, channel: workflow_direct_action, query: '"CycloneDX/gh-python-generate-sbom@" path:/.github/workflows/*.yml'}
+  - {id: wf_cyclonedx_python_action__path_yaml, base_query_id: wf_cyclonedx_python_action, extension_family: yaml, channel: workflow_direct_action, query: '"CycloneDX/gh-python-generate-sbom@" path:/.github/workflows/*.yaml'}
+  - {id: wf_cdxgen_action__path_yml, base_query_id: wf_cdxgen_action, extension_family: yml, channel: workflow_direct_action, query: '"CycloneDX/cdxgen-action@" path:/.github/workflows/*.yml'}
+  - {id: wf_cdxgen_action__path_yaml, base_query_id: wf_cdxgen_action, extension_family: yaml, channel: workflow_direct_action, query: '"CycloneDX/cdxgen-action@" path:/.github/workflows/*.yaml'}
+  - {id: wf_cyclonedx_maven_plugin__path_yml, base_query_id: wf_cyclonedx_maven_plugin, extension_family: yml, channel: workflow_direct_cli, query: '"cyclonedx-maven-plugin" path:/.github/workflows/*.yml'}
+  - {id: wf_cyclonedx_maven_plugin__path_yaml, base_query_id: wf_cyclonedx_maven_plugin, extension_family: yaml, channel: workflow_direct_cli, query: '"cyclonedx-maven-plugin" path:/.github/workflows/*.yaml'}
+  - {id: wf_cyclonedx_maven_goal__path_yml, base_query_id: wf_cyclonedx_maven_goal, extension_family: yml, channel: workflow_direct_cli, query: '"makeAggregateBom" path:/.github/workflows/*.yml'}
+  - {id: wf_cyclonedx_maven_goal__path_yaml, base_query_id: wf_cyclonedx_maven_goal, extension_family: yaml, channel: workflow_direct_cli, query: '"makeAggregateBom" path:/.github/workflows/*.yaml'}
+  - {id: wf_cdxgen__path_yml, base_query_id: wf_cdxgen, extension_family: yml, channel: workflow_direct_cli, query: '"cdxgen" path:/.github/workflows/*.yml'}
+  - {id: wf_cdxgen__path_yaml, base_query_id: wf_cdxgen, extension_family: yaml, channel: workflow_direct_cli, query: '"cdxgen" path:/.github/workflows/*.yaml'}
+  - {id: wf_spdx_generator__path_yml, base_query_id: wf_spdx_generator, extension_family: yml, channel: workflow_direct_cli, query: '"spdx-sbom-generator" path:/.github/workflows/*.yml'}
+  - {id: wf_spdx_generator__path_yaml, base_query_id: wf_spdx_generator, extension_family: yaml, channel: workflow_direct_cli, query: '"spdx-sbom-generator" path:/.github/workflows/*.yaml'}
+  - {id: wf_trivy_cyclonedx__path_yml, base_query_id: wf_trivy_cyclonedx, extension_family: yml, channel: workflow_direct_cli, query: '"trivy" "cyclonedx" path:/.github/workflows/*.yml'}
+  - {id: wf_trivy_cyclonedx__path_yaml, base_query_id: wf_trivy_cyclonedx, extension_family: yaml, channel: workflow_direct_cli, query: '"trivy" "cyclonedx" path:/.github/workflows/*.yaml'}
+  - {id: wf_trivy_spdx__path_yml, base_query_id: wf_trivy_spdx, extension_family: yml, channel: workflow_direct_cli, query: '"trivy" "spdx" path:/.github/workflows/*.yml'}
+  - {id: wf_trivy_spdx__path_yaml, base_query_id: wf_trivy_spdx, extension_family: yaml, channel: workflow_direct_cli, query: '"trivy" "spdx" path:/.github/workflows/*.yaml'}
+  - {id: wf_trivy_action__path_yml, base_query_id: wf_trivy_action, extension_family: yml, channel: workflow_direct_action, query: '"aquasecurity/trivy-action@" path:/.github/workflows/*.yml'}
+  - {id: wf_trivy_action__path_yaml, base_query_id: wf_trivy_action, extension_family: yaml, channel: workflow_direct_action, query: '"aquasecurity/trivy-action@" path:/.github/workflows/*.yaml'}
 
   - {id: make_microsoft, channel: make_or_task_definition, query: '"sbom-tool" "generate" language:Makefile'}
   - {id: make_syft_spdx, channel: make_or_task_definition, query: '"syft" "spdx-json" language:Makefile'}

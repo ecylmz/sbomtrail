@@ -54,11 +54,15 @@ request:
 RUN_ID=revision-v1-search-v4 make diagnose-discovery
 ```
 
-The diagnostic inventories all 62 frozen query families and every immutable
+The diagnostic inventories all 85 frozen queries and every immutable
 request/body receipt. Unless every query has a valid, drift-stable checkpoint,
 it reports `DISCOVERY_INCOMPLETE` and explicitly withholds candidate-union and
 saturation outputs. Runtime timestamps remain in a separately labelled
 non-scientific diagnostic file.
+
+The 85-query manifest includes 23 workflow search families, each split into
+anchored `.yml` and `.yaml` children restricted to direct files under
+`.github/workflows/`; the remaining 39 query definitions are unchanged.
 
 After every frozen query has a complete checkpoint, materialize the authenticated
 static-search intermediate (not final candidate outputs) with:

@@ -323,7 +323,7 @@ def _candidate_inputs(
                 "source_tree_sha256": source_tree_hash,
                 "source_manifest": terminal_source_manifest,
                 "run_id": "fixture-discovery",
-                "static_query_count": 62,
+                "static_query_count": 85,
                 "dynamic_query_count": 0,
                 "iteration_count": 0,
                 "unique_repository_count": 1,

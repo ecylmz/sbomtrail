@@ -82,7 +82,8 @@ def _run(tmp_path: Path) -> tuple[DiscoveryConfig, Path, str]:
         hashlib.sha256(encoded).hexdigest(),
     )
 
-    def handler(_: httpx.Request) -> httpx.Response:
+    def handler(request: httpx.Request) -> httpx.Response:
+        extension = "yaml" if "*.yaml" in request.url.params["q"] else "yml"
         return httpx.Response(
             200,
             json={
@@ -95,7 +96,7 @@ def _run(tmp_path: Path) -> tuple[DiscoveryConfig, Path, str]:
                             "full_name": "owner/repo",
                             "id": 1,
                         },
-                        "path": ".github/workflows/sbom.yml",
+                        "path": f".github/workflows/sbom.{extension}",
                         "sha": "c" * 40,
                     }
                 ],
@@ -177,9 +178,9 @@ def test_static_only_final_output_is_forbidden(tmp_path: Path) -> None:
     assert not destination.exists()
 
 
-def test_output_gate_refuses_partial_frozen_62_query_run(tmp_path: Path) -> None:
+def test_output_gate_refuses_partial_frozen_85_query_run(tmp_path: Path) -> None:
     config = load_discovery_config(CONFIG)
-    assert len(config.queries) == 62
+    assert len(config.queries) == 85
     destination = tmp_path / "output"
     (tmp_path / "cache" / "runs" / "partial-run").mkdir(parents=True)
     with pytest.raises(IncompleteDiscoveryError, match="CACHE_EVIDENCE_MISSING"):

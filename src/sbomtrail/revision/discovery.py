@@ -35,6 +35,12 @@ class QueryDefinition:
     query_id: str
     channel: str
     query: str
+    base_query_id: str | None = None
+    extension_family: str | None = None
+
+    @property
+    def workflow_path_family(self) -> bool:
+        return self.base_query_id is not None
 
 
 @dataclass(frozen=True)
@@ -131,11 +137,24 @@ def load_discovery_config(path: Path) -> DiscoveryConfig:
     queries: list[QueryDefinition] = []
     for index, value in enumerate(raw_queries):
         row = _mapping(value, f"queries[{index}]")
+        base_query_id = row.get("base_query_id")
+        extension_family = row.get("extension_family")
+        if (base_query_id is None) != (extension_family is None):
+            raise DiscoveryConfigError(
+                f"queries[{index}] workflow-family metadata must be complete"
+            )
+        if base_query_id is not None:
+            base_query_id = _text(base_query_id, f"queries[{index}].base_query_id")
+            extension_family = _text(
+                extension_family, f"queries[{index}].extension_family"
+            )
         queries.append(
             QueryDefinition(
                 query_id=_text(row.get("id"), f"queries[{index}].id"),
                 channel=_text(row.get("channel"), f"queries[{index}].channel"),
                 query=_text(row.get("query"), f"queries[{index}].query"),
+                base_query_id=base_query_id,
+                extension_family=extension_family,
             )
         )
         if not SAFE_DISCOVERY_ID.fullmatch(queries[-1].query_id):
@@ -145,6 +164,32 @@ def load_discovery_config(path: Path) -> DiscoveryConfig:
     query_ids = [query.query_id for query in queries]
     if len(query_ids) != len(set(query_ids)):
         raise DiscoveryConfigError("query IDs must be unique")
+    workflow_families: dict[str, list[QueryDefinition]] = defaultdict(list)
+    for query in queries:
+        if query.workflow_path_family:
+            assert query.base_query_id is not None
+            assert query.extension_family is not None
+            workflow_families[query.base_query_id].append(query)
+            expected_id = f"{query.base_query_id}__path_{query.extension_family}"
+            expected_suffix = f" path:/.github/workflows/*.{query.extension_family}"
+            if (
+                query.extension_family not in {"yml", "yaml"}
+                or query.query_id != expected_id
+                or not query.query.endswith(expected_suffix)
+                or query.channel not in {"workflow_direct_action", "workflow_direct_cli"}
+            ):
+                raise DiscoveryConfigError(
+                    f"query {query.query_id} violates the anchored workflow-family contract"
+                )
+        elif query.channel.startswith("workflow_"):
+            raise DiscoveryConfigError(
+                f"query {query.query_id} lacks anchored workflow-family metadata"
+            )
+    for base_query_id, family in workflow_families.items():
+        if [query.extension_family for query in family] != ["yml", "yaml"]:
+            raise DiscoveryConfigError(
+                f"workflow base query {base_query_id} must have ordered yml/yaml children"
+            )
 
     query_by_id = MappingProxyType({query.query_id: query for query in queries})
     endpoint = _text(root.get("endpoint"), "endpoint")
@@ -185,6 +230,17 @@ def load_discovery_config(path: Path) -> DiscoveryConfig:
         sha256=hashlib.sha256(payload_bytes).hexdigest(),
         query_by_id=query_by_id,
     )
+
+
+def workflow_path_in_scope(query: QueryDefinition, path: str) -> bool:
+    """Return whether a GitHub result belongs to its declared workflow family."""
+
+    if not query.workflow_path_family:
+        return True
+    assert query.extension_family is not None
+    return re.fullmatch(
+        rf"\.github/workflows/[^/]+\.{re.escape(query.extension_family)}", path
+    ) is not None
 
 
 @dataclass(frozen=True, order=True)
@@ -587,7 +643,14 @@ def advance_reverse_call_plan(
     )
 
 
-def reverse_call_query(coordinate: ReusableWorkflowCoordinate) -> str:
-    """Return the frozen literal reverse-call query for one coordinate."""
+def reverse_call_query(
+    coordinate: ReusableWorkflowCoordinate, extension_family: str
+) -> str:
+    """Return one frozen anchored reverse-call query child."""
 
-    return f'"{coordinate.literal_prefix}" path:.github/workflows'
+    if extension_family not in {"yml", "yaml"}:
+        raise ValueError("unsupported workflow extension family")
+    return (
+        f'"{coordinate.literal_prefix}" '
+        f"path:/.github/workflows/*.{extension_family}"
+    )

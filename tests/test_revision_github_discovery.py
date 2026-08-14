@@ -111,6 +111,14 @@ def test_dry_run_is_network_free_and_covers_frozen_queries() -> None:
     assert all(row.initial_partition.maximum == 393_215 for row in plan.queries)
 
 
+def test_amended_config_cannot_resume_an_old_config_identity(tmp_path: Path) -> None:
+    amended = load_discovery_config(CONFIG)
+    old_identity = replace(amended, sha256="0" * 64)
+    store = _store(tmp_path, old_identity, run_id="old-run")
+    with pytest.raises(RuntimeError, match="checkpoint store/config mismatch"):
+        GitHubDiscoveryOrchestrator(amended, None, store)
+
+
 def test_client_retries_rate_limit_and_persists_credential_free_raw_records(
     tmp_path: Path,
 ) -> None:
@@ -300,6 +308,49 @@ def test_orchestrator_marks_start_end_content_drift_incomplete(tmp_path: Path) -
     assert [failure.kind for failure in result.failures] == ["SOURCE_DRIFT"]
 
 
+def test_orchestrator_fails_closed_on_workflow_query_scope_violation(tmp_path: Path) -> None:
+    base = load_discovery_config(CONFIG)
+    queries = (
+        base.query_by_id["wf_anchore_action__path_yml"],
+        base.query_by_id["wf_anchore_action__path_yaml"],
+    )
+    config = replace(
+        base,
+        queries=queries,
+        query_by_id={query.query_id: query for query in queries},
+        retry_schedule_seconds=(0,),
+        maximum_retries=1,
+    )
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        item = _item("R1", "invalid")
+        if "*.yaml" in request.url.params["q"]:
+            item["path"] = ".github/workflows/nested/invalid.yaml"
+        return httpx.Response(
+            200,
+            json={"total_count": 1, "incomplete_results": False, "items": [item]},
+        )
+
+    store = _store(tmp_path, config)
+    with GitHubCodeSearchClient(
+        token=TOKEN,
+        api_version=config.github_api_version,
+        cache=ImmutableResponseCache(tmp_path / "cache" / "runs" / "unit-run"),
+        retry_schedule_seconds=config.retry_schedule_seconds,
+        transport=httpx.MockTransport(handler),
+        sleep=lambda _: None,
+        now=_Clock(),
+    ) as client:
+        result = GitHubDiscoveryOrchestrator(config, client, store).run()
+
+    assert not result.complete
+    assert [failure.kind for failure in result.failures] == ["QUERY_SCOPE_VIOLATION"]
+    assert result.queries[0].complete
+    assert not result.queries[1].complete
+    assert not store.finalized
+    assert not (store.run_root / "run_manifest.json").exists()
+
+
 def test_one_byte_partition_over_page_cap_fails_closed(tmp_path: Path) -> None:
     base = load_discovery_config(CONFIG)
     query = base.queries[0]
@@ -341,7 +392,7 @@ def test_one_byte_partition_over_page_cap_fails_closed(tmp_path: Path) -> None:
 
 def test_complete_query_checkpoint_resumes_without_network(tmp_path: Path) -> None:
     base = load_discovery_config(CONFIG)
-    query = base.queries[1]
+    query = base.queries[2]
     config = replace(base, queries=(query,), query_by_id={query.query_id: query})
 
     def handler(_: httpx.Request) -> httpx.Response:

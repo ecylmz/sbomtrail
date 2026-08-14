@@ -22,6 +22,7 @@ from sbomtrail.revision.discovery import (
     membership_diagnostics,
     partition_action,
     reverse_call_query,
+    workflow_path_in_scope,
 )
 
 CONFIG = Path("configs/revision_v1/discovery_queries.yaml")
@@ -39,10 +40,30 @@ def test_config_load_is_immutable_and_byte_identified() -> None:
         config.query_by_id["new"] = config.queries[0]  # type: ignore[index]
 
 
+def test_workflow_query_children_have_exact_scope_and_non_workflow_is_unrestricted() -> None:
+    config = load_discovery_config(CONFIG)
+    yml = config.query_by_id["wf_anchore_action__path_yml"]
+    yaml = config.query_by_id["wf_anchore_action__path_yaml"]
+    assert workflow_path_in_scope(yml, ".github/workflows/release.yml")
+    assert workflow_path_in_scope(yaml, ".github/workflows/release.yaml")
+    for rejected in (
+        ".github/workflows/release.yaml",
+        ".github/workflows/release.md",
+        ".github/workflows/release.yml.DISABLED",
+        ".github/workflows/nested/release.yml",
+    ):
+        assert not workflow_path_in_scope(yml, rejected)
+    assert workflow_path_in_scope(config.query_by_id["make_microsoft"], "docs/example.md")
+
+
 @pytest.mark.parametrize(
     ("old", "new", "message"),
     [
-        ("id: wf_microsoft_repo", "id: ../escape", "safe discovery identifier"),
+        (
+            "id: wf_microsoft_repo__path_yml",
+            "id: ../escape",
+            "safe discovery identifier",
+        ),
         ("endpoint: /search/code", "endpoint: https://example.test/steal", "frozen"),
     ],
 )
@@ -214,8 +235,13 @@ def test_reverse_call_plan_reaches_fixed_point_and_fails_on_unresolved_reference
     caller = ReusableWorkflowCoordinate("org", "caller", ".github/workflows/build.yml")
     state = ReverseCallPlanState.seed([root])
     assert state.frontier == (root,)
-    assert reverse_call_query(root) == (
-        '"uses:org/shared/.github/workflows/sbom.yml@" path:.github/workflows'
+    assert reverse_call_query(root, "yml") == (
+        '"uses:org/shared/.github/workflows/sbom.yml@" '
+        "path:/.github/workflows/*.yml"
+    )
+    assert reverse_call_query(root, "yaml") == (
+        '"uses:org/shared/.github/workflows/sbom.yml@" '
+        "path:/.github/workflows/*.yaml"
     )
 
     next_state = advance_reverse_call_plan(state, verified_qualifying_coordinates=[root, caller])

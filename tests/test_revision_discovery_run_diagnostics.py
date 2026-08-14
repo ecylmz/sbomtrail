@@ -69,7 +69,8 @@ def _complete_run(tmp_path: Path) -> tuple[object, Path, str]:
     run_root = cache_root / "runs" / run_id
     identity = _identity(config, run_id)
 
-    def handler(_: httpx.Request) -> httpx.Response:
+    def handler(request: httpx.Request) -> httpx.Response:
+        extension = "yaml" if "*.yaml" in request.url.params["q"] else "yml"
         return httpx.Response(
             200,
             json={
@@ -82,7 +83,7 @@ def _complete_run(tmp_path: Path) -> tuple[object, Path, str]:
                             "full_name": "owner/repo",
                             "id": 1,
                         },
-                        "path": ".github/workflows/sbom.yml",
+                        "path": f".github/workflows/sbom.{extension}",
                         "sha": "c" * 40,
                     }
                 ],
@@ -233,6 +234,7 @@ def test_recursive_partition_receipts_are_required_for_replay(tmp_path: Path) ->
     def handler(request: httpx.Request) -> httpx.Response:
         search = request.url.params["q"]
         suffix = "b" if "size:1..1" in search else "a"
+        extension = "yaml" if "*.yaml" in search else "yml"
         total = 1 if "size:0..0" in search or "size:1..1" in search else 2
         return httpx.Response(
             200,
@@ -246,7 +248,7 @@ def test_recursive_partition_receipts_are_required_for_replay(tmp_path: Path) ->
                             "full_name": f"owner/{suffix}",
                             "id": 1 if suffix == "a" else 2,
                         },
-                        "path": f"{suffix}.yml",
+                        "path": f".github/workflows/{suffix}.{extension}",
                         "sha": suffix * 40,
                     }
                 ],

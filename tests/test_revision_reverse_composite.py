@@ -30,6 +30,7 @@ from sbomtrail.revision.reverse_composite import (
     _parse_acquisition_provenance,
     atomic_publish_directory,
     derive_verified_coordinates,
+    dynamic_discovery_config,
     dynamic_query_manifest,
     execute_reverse_fixed_point,
     git_snapshot_sha256,
@@ -159,9 +160,23 @@ def test_dynamic_query_id_hashes_full_kind_and_coordinate() -> None:
     workflow = _coordinate("shared", CoordinateKind.REUSABLE_WORKFLOW)
     action = _coordinate("shared", CoordinateKind.COMPOSITE_ACTION)
     rows = dynamic_query_manifest((workflow, action))
-    assert len({row["query_id"] for row in rows}) == 2
-    assert all(len(row["query_id"].rsplit("_", 1)[-1]) == 64 for row in rows)
+    assert len(rows) == len({row["query_id"] for row in rows}) == 4
+    assert [row["extension_family"] for row in rows] == ["yml", "yaml", "yml", "yaml"]
+    assert all(len(row["base_query_id"].rsplit("_", 1)[-1]) == 64 for row in rows)
+    assert all(
+        row["query_id"] == f'{row["base_query_id"]}__path_{row["extension_family"]}'
+        for row in rows
+    )
+    assert all(
+        row["query"].endswith(
+            f' path:/.github/workflows/*.{row["extension_family"]}'
+        )
+        for row in rows
+    )
     assert rows == dynamic_query_manifest(tuple(reversed((workflow, action))))
+    dynamic = dynamic_discovery_config(load_discovery_config(DISCOVERY), (workflow, action))
+    assert len(dynamic.queries) == 4
+    assert all(query.workflow_path_family for query in dynamic.queries)
     with pytest.raises(ValueError, match="identity"):
         VerifiedCoordinate(
             CoordinateKind.COMPOSITE_ACTION,

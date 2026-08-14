@@ -181,9 +181,13 @@ class VerifiedCoordinate:
     def coordinate_key(self) -> tuple[str, str]:
         return self.kind.value, self.canonical_value.lower()
 
-    @property
-    def literal_query(self) -> str:
-        return f'"uses:{self.canonical_value}@" path:.github/workflows'
+    def literal_query(self, extension_family: str) -> str:
+        if extension_family not in {"yml", "yaml"}:
+            raise ValueError("unsupported workflow extension family")
+        return (
+            f'"uses:{self.canonical_value}@" '
+            f"path:/.github/workflows/*.{extension_family}"
+        )
 
     @property
     def query_id(self) -> str:
@@ -467,19 +471,25 @@ def verify_literal_reverse_callers(
 def dynamic_query_manifest(
     coordinates: Sequence[VerifiedCoordinate],
 ) -> tuple[dict[str, str], ...]:
+    ordered = tuple(sorted(coordinates))
+    coordinate_keys = [coordinate.coordinate_key for coordinate in ordered]
+    if len(coordinate_keys) != len(set(coordinate_keys)):
+        raise ValueError("dynamic query manifest contains a coordinate collision")
     rows = tuple(
         {
-            "query_id": coordinate.query_id,
+            "query_id": f"{coordinate.query_id}__path_{extension_family}",
+            "base_query_id": coordinate.query_id,
+            "extension_family": extension_family,
             "coordinate_kind": coordinate.kind.value,
             "coordinate": coordinate.canonical_value,
-            "query": coordinate.literal_query,
+            "query": coordinate.literal_query(extension_family),
             "coordinate_sha256": _hash(asdict(coordinate)),
         }
-        for coordinate in sorted(coordinates)
+        for coordinate in ordered
+        for extension_family in ("yml", "yaml")
     )
     ids = [row["query_id"] for row in rows]
-    coordinates_seen = [(row["coordinate_kind"], row["coordinate"].lower()) for row in rows]
-    if len(ids) != len(set(ids)) or len(coordinates_seen) != len(set(coordinates_seen)):
+    if len(ids) != len(set(ids)):
         raise ValueError("dynamic query manifest contains a collision")
     if any(not _SAFE_ID.fullmatch(query_id) for query_id in ids):
         raise ValueError("dynamic query ID violates safe identifier contract")
@@ -491,7 +501,13 @@ def dynamic_discovery_config(
 ) -> DiscoveryConfig:
     manifest = dynamic_query_manifest(coordinates)
     queries = tuple(
-        QueryDefinition(row["query_id"], "reverse_external_coordinate", row["query"])
+        QueryDefinition(
+            row["query_id"],
+            "reverse_external_coordinate",
+            row["query"],
+            row["base_query_id"],
+            row["extension_family"],
+        )
         for row in manifest
     )
     if not queries:
