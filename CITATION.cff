@@ -3,6 +3,7 @@ message: "If you use this reproducibility artifact, please cite the archived rel
 title: "SBOMTrail measurement-validity reproducibility artifact"
 version: "v2.0.1"
 date-released: 2026-08-14
+doi: "10.5281/zenodo.21934383"
 type: software
 license: MIT
 repository-code: "https://github.com/ecylmz/sbomtrail"
