@@ -14,14 +14,23 @@ BOUNDED = ROOT / "data/evidence/bounded_measurement"
 
 
 def _tracked_paths() -> tuple[Path, ...]:
-    output = subprocess.run(
-        ["git", "ls-files", "--cached", "--others", "--exclude-standard"],
-        cwd=ROOT,
-        check=True,
-        capture_output=True,
-        text=True,
-    ).stdout
-    return tuple(path for line in output.splitlines() if line if (path := ROOT / line).is_file())
+    if (ROOT / ".git").exists():
+        output = subprocess.run(
+            ["git", "ls-files", "--cached", "--others", "--exclude-standard"],
+            cwd=ROOT,
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout
+        return tuple(
+            path for line in output.splitlines() if line if (path := ROOT / line).is_file()
+        )
+    ignored = {".mypy_cache", ".pytest_cache", ".ruff_cache", ".venv", "__pycache__"}
+    return tuple(
+        path
+        for path in ROOT.rglob("*")
+        if path.is_file() and not ignored.intersection(path.relative_to(ROOT).parts)
+    )
 
 
 def _assert_artifact_scope() -> None:

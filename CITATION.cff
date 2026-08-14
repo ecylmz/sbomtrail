@@ -1,11 +1,10 @@
 cff-version: 1.2.0
 message: "If you use this reproducibility artifact, please cite the archived release."
 title: "SBOMTrail measurement-validity reproducibility artifact"
-version: "v2.0.0"
+version: "v2.0.1"
 date-released: 2026-08-14
 type: software
 license: MIT
-doi: "10.5281/zenodo.21934159"
 repository-code: "https://github.com/ecylmz/sbomtrail"
 abstract: >-
   Code, tests, frozen configuration, and minimized machine-readable evidence

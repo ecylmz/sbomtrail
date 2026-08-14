@@ -1,6 +1,6 @@
 [project]
 name = "sbomtrail"
-version = "2.0.0"
+version = "2.0.1"
 description = "Reproducibility code and machine-readable evidence for the SBOMTrail measurement-validity study."
 readme = "README.md"
 requires-python = ">=3.12"

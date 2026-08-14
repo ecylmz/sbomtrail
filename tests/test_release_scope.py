@@ -9,14 +9,23 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def _tracked_paths() -> tuple[Path, ...]:
-    output = subprocess.run(
-        ["git", "ls-files", "--cached", "--others", "--exclude-standard"],
-        cwd=ROOT,
-        check=True,
-        capture_output=True,
-        text=True,
-    ).stdout
-    return tuple(path for line in output.splitlines() if line if (path := ROOT / line).is_file())
+    if (ROOT / ".git").exists():
+        output = subprocess.run(
+            ["git", "ls-files", "--cached", "--others", "--exclude-standard"],
+            cwd=ROOT,
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout
+        return tuple(
+            path for line in output.splitlines() if line if (path := ROOT / line).is_file()
+        )
+    ignored = {".mypy_cache", ".pytest_cache", ".ruff_cache", ".venv", "__pycache__"}
+    return tuple(
+        path
+        for path in ROOT.rglob("*")
+        if path.is_file() and not ignored.intersection(path.relative_to(ROOT).parts)
+    )
 
 
 def test_release_contains_no_manuscript_or_report_products() -> None:

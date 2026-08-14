@@ -11,7 +11,7 @@
   ],
   "title": "SBOMTrail measurement-validity reproducibility artifact",
   "description": "Code, tests, frozen configuration, and minimized machine-readable evidence for a measurement-validity study of bounded and complete-history methods in longitudinal SBOM research.",
-  "version": "v2.0.0",
+  "version": "v2.0.1",
   "access_right": "open",
   "license": "MIT",
   "upload_type": "software",
