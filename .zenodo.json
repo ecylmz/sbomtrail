@@ -9,9 +9,9 @@
       "affiliation": "Computer Engineering Department, Engineering Faculty, Ondokuz Mayis University"
     }
   ],
-  "title": "SBOMTrail feasibility-analysis artifact",
-  "description": "Aggregate reproduction package for an outcome-blind feasibility and measurement audit of longitudinal operational SBOM studies using selected public GitHub data.",
-  "version": "v1",
+  "title": "SBOMTrail measurement-validity reproducibility artifact",
+  "description": "Code, tests, frozen configuration, and minimized machine-readable evidence for a measurement-validity study of bounded and complete-history methods in longitudinal SBOM research.",
+  "version": "v2.0.0",
   "access_right": "open",
   "license": "MIT",
   "upload_type": "software",

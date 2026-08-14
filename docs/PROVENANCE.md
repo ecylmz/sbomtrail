@@ -15,7 +15,7 @@ private commit records its research-workspace origin.
 | Temporal evidence | `revision/temporal.py`, `revision/local_git.py` | `methodology.yaml` | first qualifying first-parent state, commit SHA/date, completeness |
 | Dependency history | `revision/dependency_history.py`, `revision/local_git.py` | `methodology.yaml` | every-state project/path evidence, pre/post state, completeness |
 | Advisory evidence | `revision/advisory.py`, `revision/advisory_outputs.py`, script 23 | `methodology.yaml`, `data_sources.yaml` | normalized affected entries, aliases, ranges/events, source summary, discrepancy class, worked examples |
-| Frozen-human regression | `revision/human_benchmark_replay.py`, `revision/earlier_benchmark_replay.py`, script 24 | `human_benchmarks.yaml` | lock compatibility, direct workflow compatibility/abstention, historical temporal reference |
+| Frozen-human regression | `revision/human_benchmark_replay.py`, `revision/earlier_benchmark_replay.py`, scripts 24 and 33 | `human_benchmarks.yaml` | lock compatibility, direct workflow compatibility/abstention, historical temporal reference |
 | Decision ledger | `revision/evidence_ledger.py` | `evidence_ledger.yaml` | typed normalized tables, provenance links, explicit decision state |
 | Feasibility grid | contract only until the population run passes | `feasibility_frontier.yaml` | predeclared grid, denominators, source-local results |
 
@@ -32,6 +32,11 @@ measurement construct. Advisory and earlier-stage tables under
 `data/evidence/revision_v1/` are derived from the frozen sources named in their
 manifests. Population workflow/history classifications, manuscript tables, and
 figures are intentionally absent until all blocking retrieval gates pass.
+
+The CSV files under `data/evidence/bounded_measurement/` retain only the
+aggregate bounded-measurement counts, validation estimates, 36-case status
+counts, and observed miss mechanisms needed for release verification. They are
+checked together with every other evidence file by `data/evidence/SHA256SUMS`.
 
 `data/evidence/revision_v1/repositories/` is the fresh ready-source identity
 snapshot produced at research commit `a2feede8e779a56b2133c190a3384be2643f9d64`.

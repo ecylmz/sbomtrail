@@ -2,15 +2,19 @@
 
 This repository is the public, venue-neutral artifact for an empirical
 measurement-validity study of the evidence chain required by longitudinal
-operational-SBOM research. It reproduces the fixed history benchmark and
-complete-history repair while retaining provenance for a broader population
+operational-SBOM research. It supports verification and controlled replay of
+the fixed history benchmark and complete-history repair while retaining
+provenance for a broader population
 application that did not satisfy its declared completeness condition. It also
 exposes the measurement contract and the code that plans/retrieves candidates,
 verifies search completeness, resolves reverse reusable-workflow and composite
 callers, authenticates candidate labels, reconstructs complete Git histories,
-normalizes advisory records, and validates repository-level ledgers. The
-earlier aggregate CSV-to-figure workflow remains under `legacy-aggregate`; it
-is historical evidence, not the revised pipeline.
+normalizes advisory records, and validates repository-level ledgers.
+
+This repository contains no manuscript, supplementary document, paper figure,
+paper table, or report-generation pipeline. It is limited to executable code,
+tests, frozen configuration, minimized machine-readable evidence, and source
+provenance needed to verify or rerun the measurement workflow.
 
 No treatment assignment, remediation outcome, matched cohort, or causal effect
 is computed here. A generation-workflow signal is executable CI evidence, not
@@ -38,10 +42,11 @@ make reproduce
 ```
 
 This command validates the implementation, verifies every released evidence
-hash, prints a zero-network discovery plan for all frozen query families, and
-regenerates the historical aggregate tables/figures. The dry plan reports the
-config hash, query count, result cap, and initial partitions without making a
-request.
+hash, checks the released evidence against the study's fixed numerical
+invariants, and prints a zero-network discovery plan for all frozen query
+families. It does not generate manuscript or report files. The dry plan reports
+the config hash, query count, result cap, and initial partitions without making
+a request.
 
 To execute live, append-only static GitHub code-search retrieval explicitly:
 
@@ -328,7 +333,7 @@ flowchart LR
   T --> H[Historical dependency evidence]
   H --> A[Advisory affected entries]
   A --> L[Repository-level evidence ledger]
-  L --> R[Aggregates, tables, figures]
+  L --> R[Released machine-readable evidence]
 ```
 
 The implementation is under `src/sbomtrail/revision/`; its scientific
@@ -356,6 +361,11 @@ used to validate the repaired pre-window history search. The replay recovered
 positive; three frozen unknown cases are not treated as human truth. These
 records validate the old-proxy compatibility module, not the broadened revised
 construct.
+
+`data/evidence/bounded_measurement/` contains the minimized aggregate records
+needed to verify bounded candidate counts, validation estimates, final 36-case
+human statuses, and observed miss mechanisms. They are machine-readable
+evidence, not manuscript tables.
 
 It also contains the fresh Nocera/Novikov repository snapshot ledger: 318
 eligible repositories with pinned default-tip SHAs, 12 explicit archived
@@ -412,21 +422,24 @@ self-consistent artifact package and all of its hashes.
   frame, not automatically verified workflow evidence. The primary verification
   universe is the union of Nocera/Novikov identities, complete frozen-query
   results, and complete reverse reusable-workflow call results.
-- The frozen human forms and upstream archives are not redistributed here;
-  their declared hashes are retained, while the derived compatibility evidence
-  is public.
+- The frozen human forms, repository mirrors, and upstream archives are not
+  redistributed here. Their declared hashes and acquisition/replay code are
+  retained, while minimized derived evidence is public. Exact full replay of
+  the human benchmark requires the hash-matched controlled inputs named in
+  `configs/revision_v1/human_benchmarks.yaml`; the released synthetic tests and
+  row-level outputs verify the implementation and benchmark counts without
+  exposing those controlled files.
 - Any future population result may be released only after all blocking
   completeness gates pass. Population execution is not required to support the
   fixed measurement-validity benchmark, and historical aggregate files must not
   be mistaken for revised population results.
 
-## Historical artifact and citation
+## Version history and citation
 
 The previously released aggregate artifact is archived as `v1` at
-[Zenodo](https://doi.org/10.5281/zenodo.21508133). It remains reproducible via
-`make legacy-aggregate`. This working repository is not yet a new archived
-release; do not cite the old DOI as if it archived the revised source-to-result
-pipeline.
+[Zenodo](https://doi.org/10.5281/zenodo.21508133). That DOI identifies only the
+superseded aggregate package; it does not archive this source-to-evidence
+pipeline. Cite the version-specific DOI attached to the `v2.0.0` release.
 
 Original code is MIT-licensed. Author-created derived data and documentation
 are CC BY 4.0. Upstream artifacts retain their own terms.

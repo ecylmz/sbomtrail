@@ -15,12 +15,30 @@ def test_frozen_compatibility_outputs_match_declared_hashes() -> None:
             "5be619b1c7a4cf1e333de259979b5f5bf5c5c0febf68424d90b598c9339d9b5a"
         ),
         "revision_v1_human_benchmark_replay.parquet": (
-            "f167129c6fab526a73d50f145efb654ec85a52d2c18a24009481e6c2f0a65736"
+            "6662d24392a7f20e7faf2b346622553a9b91ef37668bad2abae1cdf965bd69cb"
         ),
     }
     for name, digest in expected.items():
         path = ROOT / "data/evidence" / name
         assert hashlib.sha256(path.read_bytes()).hexdigest() == digest
+
+
+def test_evidence_inventory_is_complete_and_hash_bound() -> None:
+    evidence = ROOT / "data/evidence"
+    inventory_path = evidence / "SHA256SUMS"
+    declared: dict[str, str] = {}
+    for line in inventory_path.read_text(encoding="utf-8").splitlines():
+        digest, relative = line.split("  ", maxsplit=1)
+        assert relative not in declared
+        declared[relative] = digest
+    actual_paths = {
+        path.relative_to(evidence).as_posix()
+        for path in evidence.rglob("*")
+        if path.is_file() and path != inventory_path
+    }
+    assert set(declared) == actual_paths
+    for relative, digest in declared.items():
+        assert hashlib.sha256((evidence / relative).read_bytes()).hexdigest() == digest
 
 
 def test_public_package_contains_scientific_contract_and_no_cached_bodies() -> None:

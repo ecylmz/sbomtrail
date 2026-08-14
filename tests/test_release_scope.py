@@ -1,0 +1,45 @@
+from __future__ import annotations
+
+import subprocess
+from pathlib import Path
+
+import polars as pl
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def _tracked_paths() -> tuple[Path, ...]:
+    output = subprocess.run(
+        ["git", "ls-files", "--cached", "--others", "--exclude-standard"],
+        cwd=ROOT,
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout
+    return tuple(path for line in output.splitlines() if line if (path := ROOT / line).is_file())
+
+
+def test_release_contains_no_manuscript_or_report_products() -> None:
+    forbidden_parts = {"figures", "manuscript", "reports", "supplementary", "tables"}
+    for path in _tracked_paths():
+        relative = path.relative_to(ROOT)
+        assert not forbidden_parts.intersection(relative.parts), relative
+        assert path.suffix.lower() not in {".pdf", ".tex"}, relative
+        assert "generate_figure" not in path.name, relative
+        assert "generate_table" not in path.name, relative
+        assert "build_manuscript" not in path.name, relative
+
+
+def test_release_contains_no_local_absolute_paths() -> None:
+    private_workspace_prefix = "/" + "Users/emrecan/"
+    for path in _tracked_paths():
+        if path.suffix.lower() == ".parquet":
+            frame = pl.read_parquet(path)
+            for column, dtype in frame.schema.items():
+                if dtype == pl.String:
+                    assert not frame[column].fill_null("").str.contains(
+                        private_workspace_prefix, literal=True
+                    ).any(), (path, column)
+        elif path.is_file():
+            text = path.read_text(encoding="utf-8", errors="ignore")
+            assert private_workspace_prefix not in text, path

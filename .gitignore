@@ -2,4 +2,6 @@
 .venv/
 __pycache__/
 *.pyc
-figures/
+data/cache/
+data/processed/
+data/reproduced/

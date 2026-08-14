@@ -1,16 +1,19 @@
-.PHONY: reproduce validate verify-evidence plan-discovery execute-static-discovery diagnose-discovery materialize-discovery plan-initial-repositories execute-initial-repositories reverse-composite materialize-final-discovery candidate-labels nominal-pool retrieve-repositories plan-git-acquisition execute-git-acquisition git-acquisition-evidence git-acquisition-evidence-bridge population-measurement advisory-evidence feasibility-frontier legacy-aggregate
+.PHONY: reproduce validate verify-evidence verify-release plan-discovery execute-static-discovery diagnose-discovery materialize-discovery plan-initial-repositories execute-initial-repositories reverse-composite materialize-final-discovery candidate-labels nominal-pool retrieve-repositories plan-git-acquisition execute-git-acquisition git-acquisition-evidence git-acquisition-evidence-bridge population-measurement advisory-evidence feasibility-frontier history-benchmark
 
 reproduce:
 	$(MAKE) validate
 	$(MAKE) verify-evidence
+	$(MAKE) verify-release
 	$(MAKE) plan-discovery
-	$(MAKE) legacy-aggregate
 
 validate:
-	uv sync --extra analysis --extra dev --frozen
+	uv sync --extra dev --frozen
 	uv run pytest
 	uv run ruff check src tests scripts
 	uv run mypy src/sbomtrail/revision
+
+verify-release:
+	uv run python scripts/34_verify_release_evidence.py
 
 plan-discovery:
 	uv run python scripts/19_revision_candidate_discovery.py
@@ -99,7 +102,6 @@ feasibility-frontier:
 	uv run python -c 'import json, sys; p = json.load(open(sys.argv[1], encoding="utf-8")); assert p.get("status") == "COMPLETE" and p.get("candidate_outputs_authorized") is True, "discovery is not COMPLETE and authorized"' "$${DISCOVERY_DIAGNOSTIC}"
 	set -- scripts/28_revision_feasibility_frontier.py --frontier-config configs/revision_v1/feasibility_frontier.yaml --population-ledger "$${POPULATION_LEDGER}" --population-manifest "$${POPULATION_MANIFEST}" --advisory-entries data/evidence/revision_v1/advisory/advisory_entries.parquet --advisory-summary data/evidence/revision_v1/advisory/advisory_source_summary.parquet --advisory-manifest data/evidence/revision_v1/advisory/manifest.json --discovery-diagnostic "$${DISCOVERY_DIAGNOSTIC}" --discovery-manifest "$${DISCOVERY_MANIFEST}" --output-directory "$${FRONTIER_OUTPUT_DIRECTORY:-data/reproduced/revision_v1/feasibility-frontier}" --run-id "$${RUN_ID}"; if test -n "$${NOMINAL_POOL}"; then set -- "$$@" --nominal-pool "$${NOMINAL_POOL}" --nominal-pool-manifest "$${NOMINAL_POOL_MANIFEST}" --nominal-pool-source-evidence "$${NOMINAL_POOL_SOURCE_EVIDENCE}" --nominal-pool-exclusions "$${NOMINAL_POOL_EXCLUSIONS}" --nominal-candidate-labels "$${NOMINAL_CANDIDATE_LABELS}" --nominal-candidate-manifest "$${NOMINAL_CANDIDATE_MANIFEST}" --nominal-terminal-discovery-composite "$${NOMINAL_TERMINAL_DISCOVERY_COMPOSITE}" --nominal-final-candidate-output-manifest "$${NOMINAL_FINAL_CANDIDATE_OUTPUT_MANIFEST}"; fi; uv run python "$$@"
 
-legacy-aggregate:
-	uv sync --extra analysis --frozen
-	uv run python scripts/generate_tables.py
-	uv run python scripts/generate_figures.py
+history-benchmark:
+	test -n "$${BENCHMARK_OUTPUT}"
+	uv run python scripts/33_revision_history_benchmark.py --output "$${BENCHMARK_OUTPUT}"
