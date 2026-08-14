@@ -13,6 +13,15 @@ No treatment assignment, remediation outcome, matched cohort, or causal effect
 is computed here. A generation-workflow signal is executable CI evidence, not
 proof of operational adoption.
 
+Current research-run status: the final frozen 85-query search reached 39
+accepted query terminals before one query recorded both an exhausted retryable
+GitHub HTTP 403 and start/end source drift. The controlled stop left no
+checkpoint set, candidate union, saturation output, population classification,
+or revised feasibility result. This repository therefore publishes the
+executable fail-closed pipeline and validated stage evidence, not a completed
+revised population result. The failure must not be interpreted as candidate
+scarcity.
+
 ## What can be reproduced now
 
 Requirements: Python 3.12, Git, [uv](https://docs.astral.sh/uv/), and about 2 GB
@@ -34,7 +43,7 @@ To execute live, append-only static GitHub code-search retrieval explicitly:
 
 ```bash
 export GITHUB_TOKEN=YOUR_TOKEN
-RUN_ID=revision-v1-search-v4 make execute-static-discovery
+RUN_ID=revision-v1-search-v5 make execute-static-discovery
 ```
 
 Retrieval uses the frozen API version and query manifest. It recursively
@@ -51,7 +60,7 @@ An interrupted or incomplete cache can be audited without another network
 request:
 
 ```bash
-RUN_ID=revision-v1-search-v4 make diagnose-discovery
+RUN_ID=revision-v1-search-v5 make diagnose-discovery
 ```
 
 The diagnostic inventories all 85 frozen queries and every immutable
@@ -68,7 +77,7 @@ After every frozen query has a complete checkpoint, materialize the authenticate
 static-search intermediate (not final candidate outputs) with:
 
 ```bash
-RUN_ID=revision-v1-search-v4 make materialize-discovery
+RUN_ID=revision-v1-search-v5 make materialize-discovery
 ```
 
 This command refuses partial checkpoint sets and writes `STATIC_SEARCH_COMPLETE`
@@ -86,12 +95,12 @@ or continue below the frozen 1.5 GB free-space floor and publishes nothing
 until every required batch is complete.
 
 ```bash
-STATIC_RUN_ID=revision-v1-search-v4 \
+STATIC_RUN_ID=revision-v1-search-v5 \
 RUN_ID=revision-v1-initial-v1 \
 make plan-initial-repositories
 
 export GITHUB_TOKEN=YOUR_TOKEN
-STATIC_RUN_ID=revision-v1-search-v4 \
+STATIC_RUN_ID=revision-v1-search-v5 \
 RUN_ID=revision-v1-initial-v1 \
 make execute-initial-repositories
 ```
@@ -110,7 +119,7 @@ point is reached:
 
 ```bash
 export GITHUB_TOKEN=YOUR_TOKEN
-RUN_ID=revision-v1-search-v4 \
+RUN_ID=revision-v1-search-v5 \
 INITIAL_REPOSITORIES=/path/to/initial-repositories.json \
 READY_SOURCE_SNAPSHOT=data/evidence/revision_v1/repositories/repository_snapshot.parquet \
 make reverse-composite
@@ -125,7 +134,7 @@ its receipt-complete bundle under
 Only after that bundle validates, materialize final discovery outputs:
 
 ```bash
-RUN_ID=revision-v1-search-v4 \
+RUN_ID=revision-v1-search-v5 \
 COMPOSITE_MANIFEST=data/processed/revision_v1/reverse-composite/composite.json \
 COMPOSITE_EVIDENCE_ROOT=data/processed/revision_v1/reverse-composite \
 make materialize-final-discovery
