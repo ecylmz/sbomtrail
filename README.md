@@ -1,26 +1,30 @@
 # SBOMTrail reproducibility artifact
 
-This repository is the public, venue-neutral artifact for an outcome-blind
-feasibility and measurement audit of longitudinal operational-SBOM studies. It
-now exposes the measurement contract and the code that plans/retrieves
-candidates, verifies search completeness, resolves reverse reusable-workflow and
-composite callers, authenticates candidate labels, reconstructs complete Git
-histories, normalizes advisory records, and validates repository-level ledgers.
-The earlier aggregate CSV-to-figure workflow remains under `legacy-aggregate`;
-it is historical evidence, not the revised pipeline.
+This repository is the public, venue-neutral artifact for an empirical
+measurement-validity study of the evidence chain required by longitudinal
+operational-SBOM research. It reproduces the fixed history benchmark and
+complete-history repair while retaining provenance for a broader population
+application that did not satisfy its declared completeness condition. It also
+exposes the measurement contract and the code that plans/retrieves candidates,
+verifies search completeness, resolves reverse reusable-workflow and composite
+callers, authenticates candidate labels, reconstructs complete Git histories,
+normalizes advisory records, and validates repository-level ledgers. The
+earlier aggregate CSV-to-figure workflow remains under `legacy-aggregate`; it
+is historical evidence, not the revised pipeline.
 
 No treatment assignment, remediation outcome, matched cohort, or causal effect
 is computed here. A generation-workflow signal is executable CI evidence, not
 proof of operational adoption.
 
-Current research-run status: the final frozen 85-query search reached 39
-accepted query terminals before one query recorded both an exhausted retryable
-GitHub HTTP 403 and start/end source drift. The controlled stop left no
-checkpoint set, candidate union, saturation output, population classification,
-or revised feasibility result. This repository therefore publishes the
-executable fail-closed pipeline and validated stage evidence, not a completed
-revised population result. The failure must not be interpreted as candidate
-scarcity.
+Population-application execution history: the final frozen 85-query search
+reached 39 accepted query terminals before one query recorded both an exhausted
+retryable GitHub HTTP 403 and start/end source drift. The controlled stop left
+no checkpoint set, candidate union, saturation output, population
+classification, or revised feasibility result. This repository therefore
+publishes the executable fail-closed pipeline and validated stage evidence, not
+a population result. These counts are execution-progress provenance, not a
+scientific measurement result, and the incomplete application must not be
+interpreted as candidate scarcity.
 
 ## What can be reproduced now
 
@@ -411,9 +415,10 @@ self-consistent artifact package and all of its hashes.
 - The frozen human forms and upstream archives are not redistributed here;
   their declared hashes are retained, while the derived compatibility evidence
   is public.
-- The revised population rerun and manuscript outputs will be added only after
-  all blocking completeness gates pass. Historical aggregate files must not be
-  mistaken for revised results.
+- Any future population result may be released only after all blocking
+  completeness gates pass. Population execution is not required to support the
+  fixed measurement-validity benchmark, and historical aggregate files must not
+  be mistaken for revised population results.
 
 ## Historical artifact and citation
 
