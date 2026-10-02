@@ -1,0 +1,311 @@
+{
+  "csv": {
+    "lock_discrepancy_mechanisms.csv": [
+      "ecosystem",
+      "window_stratum",
+      "bounded_history_method",
+      "mechanism",
+      "n_pairs"
+    ],
+    "lock_discrepancy_summary.csv": [
+      "scope",
+      "ecosystem",
+      "window_stratum",
+      "n_pairs",
+      "n_repositories",
+      "n_agree",
+      "n_bounded_negative_replay_positive",
+      "n_bounded_positive_replay_negative",
+      "n_replay_indeterminate",
+      "n_not_comparable",
+      "n_determinate",
+      "n_disagree",
+      "disagreement_rate",
+      "wilson_low",
+      "wilson_high",
+      "bootstrap_low",
+      "bootstrap_high",
+      "bootstrap_valid_replicates",
+      "bound_low_indeterminate_agree",
+      "bound_high_indeterminate_disagree"
+    ]
+  },
+  "provenance": "AMENDMENT-017 / ARD-051 label-free bounded-versus-complete lock-path discrepancy. A rate here compares two measurement procedures. It is not accuracy, not prevalence, not feasibility, and not an outcome.",
+  "schema_version": 1,
+  "tables": {
+    "lock_discrepancy_acquisition.parquet": [
+      {
+        "description": "",
+        "name": "repository",
+        "nullable": false,
+        "type": "string"
+      },
+      {
+        "description": "",
+        "name": "remote_url",
+        "nullable": false,
+        "type": "string"
+      },
+      {
+        "description": "",
+        "name": "state",
+        "nullable": false,
+        "type": "string"
+      },
+      {
+        "description": "",
+        "name": "reason_code",
+        "nullable": false,
+        "type": "string"
+      },
+      {
+        "description": "",
+        "name": "default_ref",
+        "nullable": true,
+        "type": "string"
+      },
+      {
+        "description": "",
+        "name": "tip_sha",
+        "nullable": true,
+        "type": "string"
+      },
+      {
+        "description": "",
+        "name": "ls_remote_at",
+        "nullable": true,
+        "type": "string"
+      },
+      {
+        "description": "",
+        "name": "started_at",
+        "nullable": false,
+        "type": "string"
+      },
+      {
+        "description": "",
+        "name": "completed_at",
+        "nullable": false,
+        "type": "string"
+      },
+      {
+        "description": "",
+        "name": "size_bytes",
+        "nullable": true,
+        "type": "int64"
+      },
+      {
+        "description": "",
+        "name": "duration_seconds",
+        "nullable": false,
+        "type": "double"
+      },
+      {
+        "description": "",
+        "name": "attempts",
+        "nullable": false,
+        "type": "int64"
+      },
+      {
+        "description": "",
+        "name": "git_version",
+        "nullable": false,
+        "type": "string"
+      },
+      {
+        "description": "",
+        "name": "error",
+        "nullable": true,
+        "type": "string"
+      }
+    ],
+    "lock_discrepancy_pairs.parquet": [
+      {
+        "description": "Stable identifier derived from repository and ecosystem.",
+        "name": "pair_id",
+        "nullable": false,
+        "type": "string"
+      },
+      {
+        "description": "Lower-case canonical owner/name from the frozen Phase 2 audit.",
+        "name": "canonical_repository",
+        "nullable": false,
+        "type": "string"
+      },
+      {
+        "description": "npm, Maven, or PyPI.",
+        "name": "ecosystem",
+        "nullable": false,
+        "type": "string"
+      },
+      {
+        "description": "Recorded workflow-path introduction proxy date.",
+        "name": "introduction_proxy_date",
+        "nullable": false,
+        "type": "date32[day]"
+      },
+      {
+        "description": "Recorded repository creation date.",
+        "name": "created_date",
+        "nullable": true,
+        "type": "date32[day]"
+      },
+      {
+        "description": "structurally_negative if created after proxy minus 365 days, else twelve_month if the recorded plausible twelve-month pre/post flag holds, else other.",
+        "name": "window_stratum",
+        "nullable": false,
+        "type": "string"
+      },
+      {
+        "description": "Recorded plausible pre/post observability flag.",
+        "name": "plausible_pre_post",
+        "nullable": false,
+        "type": "bool"
+      },
+      {
+        "description": "Whether the pair passes the publication attrition auditable filter.",
+        "name": "attrition_auditable",
+        "nullable": false,
+        "type": "bool"
+      },
+      {
+        "description": "Recorded original bounded lock-path classification.",
+        "name": "bounded_classification",
+        "nullable": false,
+        "type": "string"
+      },
+      {
+        "description": "Recorded earliest lock-path commit date from the bounded audit.",
+        "name": "bounded_earliest_lock_date",
+        "nullable": true,
+        "type": "date32[day]"
+      },
+      {
+        "description": "Date-level recomputation of the bounded rule (consistency check only, not used for classification).",
+        "name": "bounded_rule_recomputed_positive",
+        "nullable": false,
+        "type": "bool"
+      },
+      {
+        "description": "graphql_history_first_100 (code-search path) or rest_commits_last_page (seed path).",
+        "name": "bounded_history_method",
+        "nullable": false,
+        "type": "string"
+      },
+      {
+        "description": "Snapshot-derived candidate resolved-lock paths recorded by the audit.",
+        "name": "recorded_lock_paths",
+        "nullable": false,
+        "type": "list<item: string>"
+      },
+      {
+        "description": "Frozen complete-history replay classification, NOT_RUN for Maven.",
+        "name": "replay_classification",
+        "nullable": false,
+        "type": "string"
+      },
+      {
+        "description": "Replay reason code or acquisition reason code.",
+        "name": "replay_reason_code",
+        "nullable": false,
+        "type": "string"
+      },
+      {
+        "description": "Proxy minus twelve calendar months.",
+        "name": "replay_pre_boundary",
+        "nullable": false,
+        "type": "date32[day]"
+      },
+      {
+        "description": "Commit of the replay evidence state, if positive.",
+        "name": "replay_pre_commit",
+        "nullable": true,
+        "type": "string"
+      },
+      {
+        "description": "Committer date of the replay evidence state.",
+        "name": "replay_pre_committer_date",
+        "nullable": true,
+        "type": "date32[day]"
+      },
+      {
+        "description": "Qualifying dependency paths in the replay evidence state.",
+        "name": "replay_evidence_paths",
+        "nullable": false,
+        "type": "list<item: string>"
+      },
+      {
+        "description": "Dependency family of the replay evidence occurrence.",
+        "name": "replay_dependency_family",
+        "nullable": true,
+        "type": "string"
+      },
+      {
+        "description": "Whether history and tree enumeration were complete.",
+        "name": "history_complete",
+        "nullable": false,
+        "type": "bool"
+      },
+      {
+        "description": "Number of commits enumerated in the default-tip DAG.",
+        "name": "default_tip_dag_commit_count",
+        "nullable": false,
+        "type": "int64"
+      },
+      {
+        "description": "AGREE, BOUNDED_NEGATIVE_REPLAY_POSITIVE, BOUNDED_POSITIVE_REPLAY_NEGATIVE, REPLAY_INDETERMINATE, or NOT_COMPARABLE.",
+        "name": "outcome",
+        "nullable": false,
+        "type": "string"
+      },
+      {
+        "description": "Fixed-rule mechanism, defined only for BOUNDED_NEGATIVE_REPLAY_POSITIVE.",
+        "name": "mechanism",
+        "nullable": true,
+        "type": "string"
+      },
+      {
+        "description": "Largest commit count among evidence paths that were in the recorded candidate set.",
+        "name": "mechanism_max_path_commit_count",
+        "nullable": true,
+        "type": "int64"
+      },
+      {
+        "description": "existing_forensic_mirror, existing_revision_v1_mirror, new_clone, or none.",
+        "name": "mirror_source",
+        "nullable": false,
+        "type": "string"
+      },
+      {
+        "description": "Mirror path relative to the repository root.",
+        "name": "mirror_path",
+        "nullable": true,
+        "type": "string"
+      },
+      {
+        "description": "Pinned default-branch tip used for replay.",
+        "name": "tip_sha",
+        "nullable": true,
+        "type": "string"
+      },
+      {
+        "description": "recorded_forensic_evidence, revision_v1_snapshot, or ls_remote_symref_head.",
+        "name": "tip_source",
+        "nullable": true,
+        "type": "string"
+      },
+      {
+        "description": "UTC timestamp of the ls-remote pin for new clones, else null.",
+        "name": "tip_acquired_at",
+        "nullable": true,
+        "type": "string"
+      },
+      {
+        "description": "Default branch reference recorded at pinning, when known.",
+        "name": "default_ref",
+        "nullable": true,
+        "type": "string"
+      }
+    ]
+  }
+}

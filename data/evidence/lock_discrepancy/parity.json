@@ -1,0 +1,489 @@
+{
+  "compared_rows": 25,
+  "exact_rows": 25,
+  "expected_rows": 25,
+  "fields": [
+    "classification",
+    "reason_code",
+    "pre_boundary",
+    "pre_commit"
+  ],
+  "rows": [
+    {
+      "case_id": "ha_06027387ff4153dd",
+      "differences": [],
+      "ecosystem": "PyPI",
+      "exact_match": true,
+      "frozen": {
+        "classification": "NEGATIVE",
+        "pre_boundary": "2021-11-02",
+        "pre_commit": null,
+        "reason_code": "complete_history_without_pre_boundary_coexistence"
+      },
+      "observed": {
+        "classification": "NEGATIVE",
+        "pre_boundary": "2021-11-02",
+        "pre_commit": null,
+        "reason_code": "complete_history_without_pre_boundary_coexistence"
+      },
+      "repository": "lablup/backend.ai"
+    },
+    {
+      "case_id": "ha_0d82215c09cc5065",
+      "differences": [],
+      "ecosystem": "PyPI",
+      "exact_match": true,
+      "frozen": {
+        "classification": "POSITIVE",
+        "pre_boundary": "2022-05-15",
+        "pre_commit": "1d8902a607fa2b5a9b01456196a95c9b7eb31b47",
+        "reason_code": "manifest_and_dependency_coexist_on_or_before_pre_boundary"
+      },
+      "observed": {
+        "classification": "POSITIVE",
+        "pre_boundary": "2022-05-15",
+        "pre_commit": "1d8902a607fa2b5a9b01456196a95c9b7eb31b47",
+        "reason_code": "manifest_and_dependency_coexist_on_or_before_pre_boundary"
+      },
+      "repository": "scille/parsec-cloud"
+    },
+    {
+      "case_id": "ha_1aed8e42ed62b440",
+      "differences": [],
+      "ecosystem": "npm",
+      "exact_match": true,
+      "frozen": {
+        "classification": "POSITIVE",
+        "pre_boundary": "2023-06-27",
+        "pre_commit": "a8a0b1dd3b3fdf8da921bfc7b7d867900ae3a95c",
+        "reason_code": "manifest_and_dependency_coexist_on_or_before_pre_boundary"
+      },
+      "observed": {
+        "classification": "POSITIVE",
+        "pre_boundary": "2023-06-27",
+        "pre_commit": "a8a0b1dd3b3fdf8da921bfc7b7d867900ae3a95c",
+        "reason_code": "manifest_and_dependency_coexist_on_or_before_pre_boundary"
+      },
+      "repository": "serverless-dns/serverless-dns"
+    },
+    {
+      "case_id": "ha_37d6ec744ec545d8",
+      "differences": [],
+      "ecosystem": "Maven",
+      "exact_match": true,
+      "frozen": {
+        "classification": "NEGATIVE",
+        "pre_boundary": "2021-04-24",
+        "pre_commit": null,
+        "reason_code": "complete_history_without_pre_boundary_coexistence"
+      },
+      "observed": {
+        "classification": "NEGATIVE",
+        "pre_boundary": "2021-04-24",
+        "pre_commit": null,
+        "reason_code": "complete_history_without_pre_boundary_coexistence"
+      },
+      "repository": "dependencytrack/dependency-track"
+    },
+    {
+      "case_id": "ha_397a703e0471a68a",
+      "differences": [],
+      "ecosystem": "Maven",
+      "exact_match": true,
+      "frozen": {
+        "classification": "NEGATIVE",
+        "pre_boundary": "2022-08-14",
+        "pre_commit": null,
+        "reason_code": "complete_history_without_pre_boundary_coexistence"
+      },
+      "observed": {
+        "classification": "NEGATIVE",
+        "pre_boundary": "2022-08-14",
+        "pre_commit": null,
+        "reason_code": "complete_history_without_pre_boundary_coexistence"
+      },
+      "repository": "togglz/togglz"
+    },
+    {
+      "case_id": "ha_568d6a7348dcd734",
+      "differences": [],
+      "ecosystem": "npm",
+      "exact_match": true,
+      "frozen": {
+        "classification": "POSITIVE",
+        "pre_boundary": "2022-05-15",
+        "pre_commit": "05db91ce699801e3071d0978bef6c48619831062",
+        "reason_code": "manifest_and_dependency_coexist_on_or_before_pre_boundary"
+      },
+      "observed": {
+        "classification": "POSITIVE",
+        "pre_boundary": "2022-05-15",
+        "pre_commit": "05db91ce699801e3071d0978bef6c48619831062",
+        "reason_code": "manifest_and_dependency_coexist_on_or_before_pre_boundary"
+      },
+      "repository": "scille/parsec-cloud"
+    },
+    {
+      "case_id": "ha_6faca04eefb7a210",
+      "differences": [],
+      "ecosystem": "npm",
+      "exact_match": true,
+      "frozen": {
+        "classification": "NEGATIVE",
+        "pre_boundary": "2022-01-24",
+        "pre_commit": null,
+        "reason_code": "complete_history_without_pre_boundary_coexistence"
+      },
+      "observed": {
+        "classification": "NEGATIVE",
+        "pre_boundary": "2022-01-24",
+        "pre_commit": null,
+        "reason_code": "complete_history_without_pre_boundary_coexistence"
+      },
+      "repository": "retracedhq/retraced-js"
+    },
+    {
+      "case_id": "ha_7180d938bc12e494",
+      "differences": [],
+      "ecosystem": "npm",
+      "exact_match": true,
+      "frozen": {
+        "classification": "NEGATIVE",
+        "pre_boundary": "2022-12-09",
+        "pre_commit": null,
+        "reason_code": "complete_history_without_pre_boundary_coexistence"
+      },
+      "observed": {
+        "classification": "NEGATIVE",
+        "pre_boundary": "2022-12-09",
+        "pre_commit": null,
+        "reason_code": "complete_history_without_pre_boundary_coexistence"
+      },
+      "repository": "kyverno/policy-reporter-ui"
+    },
+    {
+      "case_id": "ha_74b4356a9023ca28",
+      "differences": [],
+      "ecosystem": "PyPI",
+      "exact_match": true,
+      "frozen": {
+        "classification": "NEGATIVE",
+        "pre_boundary": "2023-04-23",
+        "pre_commit": null,
+        "reason_code": "complete_history_without_pre_boundary_coexistence"
+      },
+      "observed": {
+        "classification": "NEGATIVE",
+        "pre_boundary": "2023-04-23",
+        "pre_commit": null,
+        "reason_code": "complete_history_without_pre_boundary_coexistence"
+      },
+      "repository": "azure/azure-iot-cli-extension"
+    },
+    {
+      "case_id": "ha_7e97a4f1d4e34cc4",
+      "differences": [],
+      "ecosystem": "npm",
+      "exact_match": true,
+      "frozen": {
+        "classification": "POSITIVE",
+        "pre_boundary": "2024-03-21",
+        "pre_commit": "aebc7510425c29fb07e83d91e9cfd5a4f025b65e",
+        "reason_code": "manifest_and_dependency_coexist_on_or_before_pre_boundary"
+      },
+      "observed": {
+        "classification": "POSITIVE",
+        "pre_boundary": "2024-03-21",
+        "pre_commit": "aebc7510425c29fb07e83d91e9cfd5a4f025b65e",
+        "reason_code": "manifest_and_dependency_coexist_on_or_before_pre_boundary"
+      },
+      "repository": "uengine-oss/process-gpt-vue3"
+    },
+    {
+      "case_id": "ha_8ab2ba0acaaf00ea",
+      "differences": [],
+      "ecosystem": "PyPI",
+      "exact_match": true,
+      "frozen": {
+        "classification": "POSITIVE",
+        "pre_boundary": "2023-09-05",
+        "pre_commit": "6953bd333ce1a28da3061061d0964fe644f2a692",
+        "reason_code": "manifest_and_dependency_coexist_on_or_before_pre_boundary"
+      },
+      "observed": {
+        "classification": "POSITIVE",
+        "pre_boundary": "2023-09-05",
+        "pre_commit": "6953bd333ce1a28da3061061d0964fe644f2a692",
+        "reason_code": "manifest_and_dependency_coexist_on_or_before_pre_boundary"
+      },
+      "repository": "juniper/nita-yaml-to-excel"
+    },
+    {
+      "case_id": "ha_8ebc123a2152d0fa",
+      "differences": [],
+      "ecosystem": "npm",
+      "exact_match": true,
+      "frozen": {
+        "classification": "POSITIVE",
+        "pre_boundary": "2021-08-03",
+        "pre_commit": "f2c9d5d5ccc41f647c7d91f8597fbf33b2e9e7ef",
+        "reason_code": "manifest_and_dependency_coexist_on_or_before_pre_boundary"
+      },
+      "observed": {
+        "classification": "POSITIVE",
+        "pre_boundary": "2021-08-03",
+        "pre_commit": "f2c9d5d5ccc41f647c7d91f8597fbf33b2e9e7ef",
+        "reason_code": "manifest_and_dependency_coexist_on_or_before_pre_boundary"
+      },
+      "repository": "nervjs/taro"
+    },
+    {
+      "case_id": "ha_90b0571ae652e993",
+      "differences": [],
+      "ecosystem": "npm",
+      "exact_match": true,
+      "frozen": {
+        "classification": "NEGATIVE",
+        "pre_boundary": "2020-05-10",
+        "pre_commit": null,
+        "reason_code": "complete_history_without_pre_boundary_coexistence"
+      },
+      "observed": {
+        "classification": "NEGATIVE",
+        "pre_boundary": "2020-05-10",
+        "pre_commit": null,
+        "reason_code": "complete_history_without_pre_boundary_coexistence"
+      },
+      "repository": "argoproj/argo-workflows"
+    },
+    {
+      "case_id": "ha_92400f8e8b250710",
+      "differences": [],
+      "ecosystem": "PyPI",
+      "exact_match": true,
+      "frozen": {
+        "classification": "NEGATIVE",
+        "pre_boundary": "2023-07-04",
+        "pre_commit": null,
+        "reason_code": "complete_history_without_pre_boundary_coexistence"
+      },
+      "observed": {
+        "classification": "NEGATIVE",
+        "pre_boundary": "2023-07-04",
+        "pre_commit": null,
+        "reason_code": "complete_history_without_pre_boundary_coexistence"
+      },
+      "repository": "microsoft/ccf"
+    },
+    {
+      "case_id": "ha_9385b035ace537cd",
+      "differences": [],
+      "ecosystem": "npm",
+      "exact_match": true,
+      "frozen": {
+        "classification": "POSITIVE",
+        "pre_boundary": "2019-12-07",
+        "pre_commit": "dd425c27ed8593277e48180c6a352548f2fe6fc9",
+        "reason_code": "manifest_and_dependency_coexist_on_or_before_pre_boundary"
+      },
+      "observed": {
+        "classification": "POSITIVE",
+        "pre_boundary": "2019-12-07",
+        "pre_commit": "dd425c27ed8593277e48180c6a352548f2fe6fc9",
+        "reason_code": "manifest_and_dependency_coexist_on_or_before_pre_boundary"
+      },
+      "repository": "juice-shop/juice-shop"
+    },
+    {
+      "case_id": "ha_973f278fb3868ff5",
+      "differences": [],
+      "ecosystem": "npm",
+      "exact_match": true,
+      "frozen": {
+        "classification": "POSITIVE",
+        "pre_boundary": "2022-08-15",
+        "pre_commit": "d2a3142d0081334e0854f2f9549c664dd1b09123",
+        "reason_code": "manifest_and_dependency_coexist_on_or_before_pre_boundary"
+      },
+      "observed": {
+        "classification": "POSITIVE",
+        "pre_boundary": "2022-08-15",
+        "pre_commit": "d2a3142d0081334e0854f2f9549c664dd1b09123",
+        "reason_code": "manifest_and_dependency_coexist_on_or_before_pre_boundary"
+      },
+      "repository": "ptarmiganlabs/butler-sos"
+    },
+    {
+      "case_id": "ha_98af1e5cea3095ce",
+      "differences": [],
+      "ecosystem": "npm",
+      "exact_match": true,
+      "frozen": {
+        "classification": "NEGATIVE",
+        "pre_boundary": "2022-02-08",
+        "pre_commit": null,
+        "reason_code": "complete_history_without_pre_boundary_coexistence"
+      },
+      "observed": {
+        "classification": "NEGATIVE",
+        "pre_boundary": "2022-02-08",
+        "pre_commit": null,
+        "reason_code": "complete_history_without_pre_boundary_coexistence"
+      },
+      "repository": "enchoseon/2based2wait"
+    },
+    {
+      "case_id": "ha_ad934afdceb82b9c",
+      "differences": [],
+      "ecosystem": "Maven",
+      "exact_match": true,
+      "frozen": {
+        "classification": "NEGATIVE",
+        "pre_boundary": "2022-09-22",
+        "pre_commit": null,
+        "reason_code": "complete_history_without_pre_boundary_coexistence"
+      },
+      "observed": {
+        "classification": "NEGATIVE",
+        "pre_boundary": "2022-09-22",
+        "pre_commit": null,
+        "reason_code": "complete_history_without_pre_boundary_coexistence"
+      },
+      "repository": "okimaureen/test"
+    },
+    {
+      "case_id": "ha_b2d58f4d234ff46b",
+      "differences": [],
+      "ecosystem": "npm",
+      "exact_match": true,
+      "frozen": {
+        "classification": "POSITIVE",
+        "pre_boundary": "2022-09-06",
+        "pre_commit": "0416d822a823cf38528dc721f3ccec255cb6ed29",
+        "reason_code": "manifest_and_dependency_coexist_on_or_before_pre_boundary"
+      },
+      "observed": {
+        "classification": "POSITIVE",
+        "pre_boundary": "2022-09-06",
+        "pre_commit": "0416d822a823cf38528dc721f3ccec255cb6ed29",
+        "reason_code": "manifest_and_dependency_coexist_on_or_before_pre_boundary"
+      },
+      "repository": "replicatedhq/kots"
+    },
+    {
+      "case_id": "ha_b8bfce4cca495392",
+      "differences": [],
+      "ecosystem": "PyPI",
+      "exact_match": true,
+      "frozen": {
+        "classification": "NEGATIVE",
+        "pre_boundary": "2024-03-12",
+        "pre_commit": null,
+        "reason_code": "complete_history_without_pre_boundary_coexistence"
+      },
+      "observed": {
+        "classification": "NEGATIVE",
+        "pre_boundary": "2024-03-12",
+        "pre_commit": null,
+        "reason_code": "complete_history_without_pre_boundary_coexistence"
+      },
+      "repository": "gardener/cc-utils"
+    },
+    {
+      "case_id": "ha_c4cb121c271843d2",
+      "differences": [],
+      "ecosystem": "PyPI",
+      "exact_match": true,
+      "frozen": {
+        "classification": "NEGATIVE",
+        "pre_boundary": "2019-10-22",
+        "pre_commit": null,
+        "reason_code": "complete_history_without_pre_boundary_coexistence"
+      },
+      "observed": {
+        "classification": "NEGATIVE",
+        "pre_boundary": "2019-10-22",
+        "pre_commit": null,
+        "reason_code": "complete_history_without_pre_boundary_coexistence"
+      },
+      "repository": "adriandiglio/demo-for-microsoft-sbom-tool"
+    },
+    {
+      "case_id": "ha_c83615633c6a87eb",
+      "differences": [],
+      "ecosystem": "npm",
+      "exact_match": true,
+      "frozen": {
+        "classification": "NEGATIVE",
+        "pre_boundary": "2019-06-09",
+        "pre_commit": null,
+        "reason_code": "complete_history_without_pre_boundary_coexistence"
+      },
+      "observed": {
+        "classification": "NEGATIVE",
+        "pre_boundary": "2019-06-09",
+        "pre_commit": null,
+        "reason_code": "complete_history_without_pre_boundary_coexistence"
+      },
+      "repository": "argoproj/argo-cd"
+    },
+    {
+      "case_id": "ha_d031d297edb922c1",
+      "differences": [],
+      "ecosystem": "npm",
+      "exact_match": true,
+      "frozen": {
+        "classification": "POSITIVE",
+        "pre_boundary": "2022-08-16",
+        "pre_commit": "e3858a571be4b9ab45919df31871a2c7567f65f1",
+        "reason_code": "manifest_and_dependency_coexist_on_or_before_pre_boundary"
+      },
+      "observed": {
+        "classification": "POSITIVE",
+        "pre_boundary": "2022-08-16",
+        "pre_commit": "e3858a571be4b9ab45919df31871a2c7567f65f1",
+        "reason_code": "manifest_and_dependency_coexist_on_or_before_pre_boundary"
+      },
+      "repository": "ptarmiganlabs/butler"
+    },
+    {
+      "case_id": "ha_eaec2779266d02f7",
+      "differences": [],
+      "ecosystem": "Maven",
+      "exact_match": true,
+      "frozen": {
+        "classification": "NEGATIVE",
+        "pre_boundary": "2021-08-10",
+        "pre_commit": null,
+        "reason_code": "complete_history_without_pre_boundary_coexistence"
+      },
+      "observed": {
+        "classification": "NEGATIVE",
+        "pre_boundary": "2021-08-10",
+        "pre_commit": null,
+        "reason_code": "complete_history_without_pre_boundary_coexistence"
+      },
+      "repository": "lensesio/stream-reactor"
+    },
+    {
+      "case_id": "ha_ebd58765d91146f5",
+      "differences": [],
+      "ecosystem": "npm",
+      "exact_match": true,
+      "frozen": {
+        "classification": "NEGATIVE",
+        "pre_boundary": "2021-05-27",
+        "pre_commit": null,
+        "reason_code": "complete_history_without_pre_boundary_coexistence"
+      },
+      "observed": {
+        "classification": "NEGATIVE",
+        "pre_boundary": "2021-05-27",
+        "pre_commit": null,
+        "reason_code": "complete_history_without_pre_boundary_coexistence"
+      },
+      "repository": "inspectit/boomerang-opentelemetry-plugin"
+    }
+  ],
+  "status": "PASS"
+}

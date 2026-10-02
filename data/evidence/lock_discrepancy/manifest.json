@@ -1,0 +1,116 @@
+{
+  "analysis": "AMENDMENT-017 / ARD-051 bounded-versus-complete lock-path discrepancy",
+  "bounded_rule_recomputation_mismatches": 0,
+  "claim_boundary": "Discrepancy rate between two measurement procedures. Not accuracy, not prevalence, not feasibility, not an outcome.",
+  "clone_cache_bytes": 217518180,
+  "code": {
+    "code_file_sha256": {
+      "scripts/34_revision_lock_discrepancy.py": "9bdc78f66bf6f4561ff51350c31d130ae60cc704a8463342b8bdd152f97d2820",
+      "src/sbomtrail/revision/dependency_history.py": "cbc801b1734e5bc51add5461d3461602b2682c1caf55ca67438d4ad1b3e1a551",
+      "src/sbomtrail/revision/human_benchmark_replay.py": "c7caec5bbfbe61c41578ffbadd11ccf6a595df1d6c06aa5df95be7e92d52f09f",
+      "src/sbomtrail/revision/local_git.py": "00f7e4d3d256dfc2c9226a914340c475beb2f013110a54225c36f20f9c95136e",
+      "src/sbomtrail/revision/lock_discrepancy.py": "5580e69ad648721c432d3b3f81fa1dd49d6c8328be1045b42060317f61ed4772",
+      "src/sbomtrail/revision/temporal.py": "6055948813a8717761caebcd6f2ad1fffc8de3d71bb77bf24207b406ada5b333"
+    },
+    "git_head": "ea3462e57d38ae05a51e2bdbda3a7aababc72b91",
+    "uncommitted_changes_in_code_files": [
+      "?? scripts/34_revision_lock_discrepancy.py",
+      "?? src/sbomtrail/revision/lock_discrepancy.py"
+    ]
+  },
+  "constants": {
+    "bootstrap_replicates": 2000,
+    "bootstrap_seed": 2026100301,
+    "history_cap_commits": 100,
+    "replay_mode": "BENCHMARK_PRE_WINDOW",
+    "resource_bound_bytes": 3221225472,
+    "window_months": 12
+  },
+  "environment": {
+    "git": "git version 2.55.0",
+    "platform": "macOS-15.7.4-arm64-arm-64bit",
+    "polars": "1.42.1",
+    "pyarrow": "25.0.0",
+    "python": "3.12.13"
+  },
+  "inputs_sha256": {
+    "data/interim/phase2_candidate_repository_audit.parquet": "323cf84cdcae53d9516da5aa6398808916b6846bc8c2ee4d89ecd610dab27da9",
+    "data/processed/publication_attrition.parquet": "3b67a695a4b0677da53010753cb3595fe37ed78c87bf3b5a4dd39c2449a8b9be",
+    "data/processed/red_branch_candidate_framework.parquet": "8df54f3de3d8100a1c8c096ba5f56bcbd76b9dd59c0a089c74a073bf30c6d7a8",
+    "data/processed/revision_v1/repositories/repository_snapshot.parquet": "050dc567a3501ded02129444dbf75ae6d61c1cd25414a4c431fd3050ec76e33a",
+    "data/processed/revision_v1_human_benchmark_replay.parquet": "f167129c6fab526a73d50f145efb654ec85a52d2c18a24009481e6c2f0a65736",
+    "validation/lock-path-forensic-recheck/evidence/ha_06027387ff4153dd.json": "8dbcc24065ef379af46d823be77094594e7019ac48cc2f806d86cd0bd5db81c5",
+    "validation/lock-path-forensic-recheck/evidence/ha_0d82215c09cc5065.json": "5a9dd89d7debedcfec1b196b8fd9d6e255aba799c15fda4488a1e3ce1910ac8e",
+    "validation/lock-path-forensic-recheck/evidence/ha_1aed8e42ed62b440.json": "ff97f8daaaea93796319c1c2e2c05d4dfd70d50997d6d38236d1e3570a24f4b9",
+    "validation/lock-path-forensic-recheck/evidence/ha_37d6ec744ec545d8.json": "36967e31f57885cd8d9b07c2a5661f753361208ca663d790cea8d38211238fc2",
+    "validation/lock-path-forensic-recheck/evidence/ha_397a703e0471a68a.json": "602cda7dbd21e59d331e4eb0313dd9ff53df1aa6c2947b2dd38aee26987ba71d",
+    "validation/lock-path-forensic-recheck/evidence/ha_568d6a7348dcd734.json": "3236bdfcb11b5eb1c068a3fbab4b306ee5b7fa7b1732eecb5acc14a28882f2e9",
+    "validation/lock-path-forensic-recheck/evidence/ha_6faca04eefb7a210.json": "995e5cb990c1e54b33513b611025674c9b9c33ab03559ec12f50eef30001f16e",
+    "validation/lock-path-forensic-recheck/evidence/ha_7180d938bc12e494.json": "4de8377c4bb83b91af8945c1768705d663237550368adcf50aeed9ff427d955d",
+    "validation/lock-path-forensic-recheck/evidence/ha_74b4356a9023ca28.json": "bc0b3302ed7fe941420538e785484a60bf592b3c3f483ad761b9808cb63d687d",
+    "validation/lock-path-forensic-recheck/evidence/ha_7e97a4f1d4e34cc4.json": "cc38bb4d4cb50a84d3093c7d96ec3e8891dd2b227a67d8ca090df96d54495cdf",
+    "validation/lock-path-forensic-recheck/evidence/ha_8ab2ba0acaaf00ea.json": "b92f9f9a4b313a27224b3978e23869bdacbda5cdea046118b94f22ea740a6bb4",
+    "validation/lock-path-forensic-recheck/evidence/ha_8ebc123a2152d0fa.json": "296f16257e773bfea912f1c85535d577a870daee56ad39a1293b4e6c78a27ed9",
+    "validation/lock-path-forensic-recheck/evidence/ha_90b0571ae652e993.json": "e593824dbf4140a8b824ecc6cbc0b06a054aa8eecce3e038713e628cf482a10f",
+    "validation/lock-path-forensic-recheck/evidence/ha_92400f8e8b250710.json": "d5e6cd779bf745e23c2a33076d3382f6d38369d1b15f8049cc29c18470ab4af5",
+    "validation/lock-path-forensic-recheck/evidence/ha_9385b035ace537cd.json": "dc6a80a13ede79375a2f8bcecf8ba36468968aadd728ec5a70d2768911ab5dd5",
+    "validation/lock-path-forensic-recheck/evidence/ha_973f278fb3868ff5.json": "b10c16ae104553e56db96eec7e6666aad108cbf7b3689b6bf6a19e61a03b70ef",
+    "validation/lock-path-forensic-recheck/evidence/ha_98af1e5cea3095ce.json": "dba66e2e497ec210c991467b9949cc5cd94dcfe7893b84d1dd67550ee8804660",
+    "validation/lock-path-forensic-recheck/evidence/ha_ad934afdceb82b9c.json": "07cf614a65de60ff67c867f0e2fcd2289c570dfe3f4640161e5ba3746e027f3f",
+    "validation/lock-path-forensic-recheck/evidence/ha_b2d58f4d234ff46b.json": "103426d146a2e6e31b8c69c9ec0bd01ad5bd49dd76b77769de21fb2ea99c4d21",
+    "validation/lock-path-forensic-recheck/evidence/ha_b8bfce4cca495392.json": "1115af89cb07918c3f54607e7994d13c2646c460f7917a4194caa42a91f23733",
+    "validation/lock-path-forensic-recheck/evidence/ha_c4cb121c271843d2.json": "8e5b0b176c6226ce4c95f0158bbe2203bbaa6dcaeac4652c8be0607dd44bfeaa",
+    "validation/lock-path-forensic-recheck/evidence/ha_c83615633c6a87eb.json": "60fd7ae95ead46f4e496c386cbc06ded5c55ff5afc1cb168e53130f3c06360c0",
+    "validation/lock-path-forensic-recheck/evidence/ha_d031d297edb922c1.json": "f5e9b8d7a388b26b5d122568f65cd85e6106bec5d3b8f321f938060c4dfeee0b",
+    "validation/lock-path-forensic-recheck/evidence/ha_eaec2779266d02f7.json": "7088f2fc86268f933ec720faf5fbf272363c973be7d55ecc802ca1e5844d242f",
+    "validation/lock-path-forensic-recheck/evidence/ha_ebd58765d91146f5.json": "bee51c93094c4b82cb388c2dde3abe7e50d1a88c965cdbc1ca4ef03e2e2747d3"
+  },
+  "outcome_counts": {
+    "AGREE": 245,
+    "BOUNDED_NEGATIVE_REPLAY_POSITIVE": 13,
+    "NOT_COMPARABLE": 20,
+    "REPLAY_INDETERMINATE": 8
+  },
+  "outputs_sha256": {
+    "lock_discrepancy_acquisition.parquet": "db5261962ef7ca1e9ddfba89ca7ab9d7ab7e9df36044751434a983cad50608bd",
+    "lock_discrepancy_mechanisms.csv": "ad008681b30fb741338c1ab3c065915d257cb5693d43a17f4d549f8b4f6b2ae7",
+    "lock_discrepancy_pairs.parquet": "4b9db2da42e4575f0a0dfa371bbcae0e7030e786e9c2011a1cc17a1bf127b901",
+    "lock_discrepancy_schema.json": "c77ed16dff12b094cc23c70dc90390cff44c3339b6b1e60946516cef12df8ac8",
+    "lock_discrepancy_summary.csv": "06e5e00834b833f1a67e4501df3ad45a0586754bcd1e91314ddd3725fd478a2e",
+    "parity.json": "922900edeff3eb9662c650345fd4800061377f689855b455637274eb5b567c02"
+  },
+  "pair_count": 286,
+  "parity": {
+    "compared_rows": 25,
+    "exact_rows": 25,
+    "fields": [
+      "classification",
+      "reason_code",
+      "pre_boundary",
+      "pre_commit"
+    ],
+    "status": "PASS"
+  },
+  "reconciliation": {
+    "attrition_auditable_pairs_all": 287,
+    "attrition_generation_signal_total": 287,
+    "audit_pairs_with_proxy": 286,
+    "audit_pairs_without_proxy": [
+      "learningcircuit/local-deep-research|PyPI",
+      "learningcircuit/local-deep-research|npm",
+      "open-feature/flagd|PyPI"
+    ],
+    "audit_signal_pairs": 289,
+    "framework_matches_audit": true,
+    "framework_pairs_with_proxy": 286,
+    "framework_signal_pairs": 289,
+    "gap_explained_by_auditable_filter": true,
+    "gap_pairs_total_vs_attrition": 2,
+    "pairs_excluded_from_attrition": [
+      "dependencytrack/hyades-apiserver|Maven",
+      "usnistgov/oscal-cat|npm"
+    ]
+  },
+  "runtime_seconds": 107.4,
+  "schema_version": 1
+}

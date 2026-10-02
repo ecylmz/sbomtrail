@@ -1,0 +1,8 @@
+ecosystem,window_stratum,bounded_history_method,mechanism,n_pairs
+PyPI,other,graphql_history_first_100,nested_only,1
+PyPI,twelve_month,graphql_history_first_100,root_or_mixed,2
+npm,other,graphql_history_first_100,nested_only,1
+npm,twelve_month,graphql_history_first_100,history_cap,1
+npm,twelve_month,graphql_history_first_100,nested_only,5
+npm,twelve_month,graphql_history_first_100,root_or_mixed,2
+npm,twelve_month,rest_commits_last_page,root_or_mixed,1
