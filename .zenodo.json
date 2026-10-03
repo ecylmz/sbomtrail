@@ -9,9 +9,9 @@
       "affiliation": "Computer Engineering Department, Engineering Faculty, Ondokuz Mayis University"
     }
   ],
-  "title": "SBOMTrail measurement-validity reproducibility artifact",
-  "description": "Code, tests, frozen configuration, and minimized machine-readable evidence for a measurement-validity study of bounded and complete-history methods in longitudinal SBOM research.",
-  "version": "v2.0.1",
+  "title": "Measurement validity of bounded repository-history evidence for SBOM outcome studies: reproducibility artifact",
+  "description": "Code, tests, frozen configuration, and minimized machine-readable evidence for a study of the measurement validity of bounded repository-history evidence in software bill of materials (SBOM) outcome studies. The artifact supports verification of the reported counts and re-running of the bounded measurement rules, the default-branch history replay, the bounded-versus-replay population comparison, and the advisory fixed-event stratification. It contains no remediation outcome, treatment label, or causal estimate.",
+  "version": "v3.0.0",
   "access_right": "open",
   "license": "MIT",
   "upload_type": "software",
@@ -21,6 +21,8 @@
     "software supply chain security",
     "mining software repositories",
     "measurement validity",
+    "repository history",
+    "dependency lock files",
     "reproducibility"
   ]
 }

@@ -1,16 +1,21 @@
 cff-version: 1.2.0
 message: "If you use this reproducibility artifact, please cite the archived release."
-title: "SBOMTrail measurement-validity reproducibility artifact"
-version: "v2.0.1"
-date-released: 2026-08-14
-doi: "10.5281/zenodo.21934383"
+title: "Measurement validity of bounded repository-history evidence for SBOM outcome studies: reproducibility artifact"
+version: "v3.0.0"
+date-released: 2026-10-03
+doi: "10.5281/zenodo.21508132"
 type: software
 license: MIT
 repository-code: "https://github.com/ecylmz/sbomtrail"
 abstract: >-
   Code, tests, frozen configuration, and minimized machine-readable evidence
-  for a measurement-validity study of bounded and complete-history methods in
-  longitudinal SBOM research.
+  for a study of the measurement validity of bounded repository-history
+  evidence in software bill of materials (SBOM) outcome studies. The artifact
+  supports verification of the reported counts and re-running of the bounded
+  measurement rules, the default-branch history replay, the
+  bounded-versus-replay population comparison, and the advisory fixed-event
+  stratification. It contains no remediation outcome, treatment label, or
+  causal estimate.
 authors:
   - given-names: "Emre Can"
     family-names: "Yılmaz"
@@ -23,4 +28,6 @@ keywords:
   - software supply chain security
   - mining software repositories
   - measurement validity
+  - repository history
+  - dependency lock files
   - reproducibility
