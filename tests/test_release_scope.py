@@ -40,15 +40,17 @@ def test_release_contains_no_manuscript_or_report_products() -> None:
 
 
 def test_release_contains_no_local_absolute_paths() -> None:
-    private_workspace_prefix = "/" + "Users/emrecan/"
+    prefixes = tuple("/" + name + "/" for name in ("Users", "Volumes", "home"))
     for path in _tracked_paths():
         if path.suffix.lower() == ".parquet":
             frame = pl.read_parquet(path)
             for column, dtype in frame.schema.items():
                 if dtype == pl.String:
-                    assert not frame[column].fill_null("").str.contains(
-                        private_workspace_prefix, literal=True
-                    ).any(), (path, column)
-        elif path.is_file():
+                    for prefix in prefixes:
+                        assert (
+                            not frame[column].fill_null("").str.contains(prefix, literal=True).any()
+                        ), (path, column)
+        else:
             text = path.read_text(encoding="utf-8", errors="ignore")
-            assert private_workspace_prefix not in text, path
+            for prefix in prefixes:
+                assert prefix not in text, (path, prefix)

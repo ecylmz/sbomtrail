@@ -1,4 +1,4 @@
-"""Executable contract for the reviewer-driven evidence ledger.
+"""Executable contract for the evidence ledger.
 
 This module validates structure and provenance only.  It does not classify a
 repository, inspect outcomes, or manufacture scientific records.

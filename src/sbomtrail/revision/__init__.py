@@ -1,4 +1,4 @@
-"""Reviewer-driven, outcome-blind measurement-revision contracts."""
+"""Outcome-blind history replay, population comparison, and advisory modules."""
 
 from sbomtrail.revision.dependency_history import (
     DependencyEvidenceMode,

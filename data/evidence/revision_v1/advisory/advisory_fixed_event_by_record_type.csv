@@ -1,0 +1,7 @@
+source,ecosystem,entries,entries_with_fixed,fixed_percent,mal_entries,entries_without_mal,entries_with_fixed_without_mal,fixed_percent_without_mal
+github-advisory-database,Maven,11861,10140,85.5,0,11861,10140,85.5
+github-advisory-database,PyPI,10565,9776,92.5,0,10565,9776,92.5
+github-advisory-database,npm,8689,7044,81.1,0,8689,7044,81.1
+osv-bulk,Maven,11867,10145,85.5,2,11865,10145,85.5
+osv-bulk,PyPI,28810,15648,54.3,11510,17300,15643,90.4
+osv-bulk,npm,224893,7072,3.1,216200,8693,7046,81.1

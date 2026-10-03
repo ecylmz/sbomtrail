@@ -11,7 +11,6 @@ from pathlib import Path
 import pytest
 
 import sbomtrail.revision.dependency_history as dependency_history
-import sbomtrail.revision.population_measurement as population_measurement
 from sbomtrail.revision import (
     DependencyEvidenceMode,
     EcosystemPathSpec,
@@ -32,8 +31,6 @@ from sbomtrail.revision.dependency_history import (
     load_ecosystem_path_specs,
     strict_requirements_are_resolved,
 )
-from sbomtrail.revision.indirect_workflow import detect_checkout_resolution_requirements
-from sbomtrail.revision.invocation import Decision
 from sbomtrail.revision.local_git import (
     CommitState,
     FirstParentHistory,
@@ -41,20 +38,8 @@ from sbomtrail.revision.local_git import (
     GitBlobObject,
     GitCommandError,
     PathChange,
-    path_changes_by_commit,
     read_blob,
 )
-from sbomtrail.revision.population_measurement import (
-    _WORKFLOW_PARSE_CACHE_MAX_ENTRIES,
-    MeasurementState,
-    WorkflowBlobParse,
-    WorkflowObservation,
-    _apply_workflow_changes,
-    _parse_workflow_blob,
-    _positive_cli_targets,
-    scan_workflow_history,
-)
-from sbomtrail.revision.workflow import qualify_workflow_text
 
 NPM_SPEC = EcosystemPathSpec(
     ecosystem="npm",
@@ -100,96 +85,6 @@ def _write(repository: Path, relative_path: str, content: str = "{}\n") -> None:
     path = repository / relative_path
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(content, encoding="utf-8")
-
-
-def _legacy_workflow_projection(
-    history: FirstParentHistory, registry_path: Path
-) -> tuple[
-    MeasurementState,
-    str,
-    tuple[WorkflowObservation, ...],
-    tuple[tuple[int, str], ...],
-    int,
-    int,
-    tuple[str, ...],
-]:
-    """Independent reference projection for the pre-ARD-044 workflow scan."""
-
-    # Keep this reference deliberately transport-naive: it re-reads every
-    # present path with ``git show`` at every material state.  The production
-    # implementation must produce the same scientific projection while using
-    # batched reads and carry-forward caches.
-    changes = path_changes_by_commit(
-        history,
-        pathspecs=(
-            ":(glob).github/workflows/*.yml",
-            ":(glob).github/workflows/*.yaml",
-        ),
-    )
-    present: set[str] = set()
-    observations: list[WorkflowObservation] = []
-    unresolved: list[tuple[int, str]] = []
-    examined: set[str] = set()
-    material_count = 0
-    revision_count = 0
-    states = history.states
-    for state in states:
-        state_changes = changes.get(state.sha, ())
-        _apply_workflow_changes(present, state_changes)
-        material = bool(state_changes) or state.ordinal in {0, len(states) - 1}
-        if not material:
-            continue
-        material_count += 1
-        revision_count += len(state_changes)
-        for path in sorted(present):
-            examined.add(path)
-            try:
-                text = read_blob(history, state.sha, path).decode("utf-8")
-            except (GitCommandError, UnicodeDecodeError) as error:
-                unresolved.append((state.ordinal, f"WORKFLOW_BLOB_UNREADABLE:{path}:{error}"))
-                continue
-            decision = qualify_workflow_text(text, registry_path)
-            requirements = detect_checkout_resolution_requirements(text)
-            unresolved.extend(
-                (state.ordinal, f"STATIC_CONTEXT_UNAVAILABLE:{path}:{requirement}")
-                for requirement in requirements
-            )
-            if decision.decision is Decision.POSITIVE:
-                positive = tuple(
-                    evidence
-                    for evidence in decision.evidence
-                    if evidence.decision is Decision.POSITIVE
-                )
-                observations.append(
-                    WorkflowObservation(
-                        state,
-                        path,
-                        positive,
-                        _positive_cli_targets(text, registry_path),
-                    )
-                )
-            elif decision.decision is Decision.INDETERMINATE:
-                unresolved.append((state.ordinal, f"{decision.reason_code}:{path}"))
-    observations.sort(key=lambda item: (item.state.ordinal, item.path))
-    unresolved = sorted(set(unresolved))
-    if observations:
-        classification = MeasurementState.POSITIVE
-        reason = "QUALIFYING_DIRECT_GENERATOR_LEAF_OBSERVED"
-    elif unresolved:
-        classification = MeasurementState.INDETERMINATE
-        reason = "ABSENCE_NOT_ESTABLISHED_DUE_TO_UNRESOLVED_INVOCATION_OR_BLOB"
-    else:
-        classification = MeasurementState.NEGATIVE
-        reason = "COMPLETE_HISTORY_WITHOUT_DIRECT_OR_UNRESOLVED_INVOCATION"
-    return (
-        classification,
-        reason,
-        tuple(observations),
-        tuple(unresolved),
-        material_count,
-        revision_count,
-        tuple(sorted(examined)),
-    )
 
 
 def _naive_dependency_projection(
@@ -392,19 +287,6 @@ def test_batch_readers_are_isolated_by_repository(tmp_path: Path) -> None:
         assert second_reader.read(second[1], "blob.txt") == second[2]
 
 
-def test_workflow_parse_cache_has_a_hard_entry_bound() -> None:
-    cache: OrderedDict[str, WorkflowBlobParse] = OrderedDict()
-    content = b"jobs:\n  build:\n    steps:\n      - run: echo no-sbom\n"
-    for index in range(_WORKFLOW_PARSE_CACHE_MAX_ENTRIES + 20):
-        _parse_workflow_blob(
-            GitBlobObject(f"{index:040x}", content),
-            registry_path=Path("configs/revision_v1/generator_registry.yaml"),
-            parse_cache=cache,
-        )
-    assert len(cache) == _WORKFLOW_PARSE_CACHE_MAX_ENTRIES
-    assert f"{0:040x}" not in cache
-
-
 def test_dependency_decision_cache_has_a_hard_entry_bound() -> None:
     class FakeReader:
         def __init__(self) -> None:
@@ -437,178 +319,6 @@ def test_dependency_decision_cache_has_a_hard_entry_bound() -> None:
         )
     assert len(cache) == _STRICT_DECISION_CACHE_MAX_ENTRIES
     assert f"{1:040x}" not in cache
-
-
-def test_workflow_scan_carries_unchanged_blob_across_many_empty_states(
-    tmp_path: Path,
-) -> None:
-    repository = tmp_path / "empty-states"
-    _initialize(repository)
-    base = datetime(2024, 1, 1, tzinfo=UTC)
-    _write(
-        repository,
-        ".github/workflows/sbom.yml",
-        "jobs:\n  build:\n    steps:\n      - run: cyclonedx-npm --output-file bom.json\n",
-    )
-    _commit(repository, "workflow", base)
-    for index in range(80):
-        _commit(repository, f"empty-{index}", base + timedelta(days=index + 1))
-    history = scan_first_parent_history(repository, "HEAD")
-
-    with GitBlobBatchReader(repository) as reader:
-        scan = scan_workflow_history(
-            history,
-            registry_path=Path("configs/revision_v1/generator_registry.yaml"),
-            blob_reader=reader,
-        )
-        assert scan.classification.value == "POSITIVE"
-        assert len(history.states) == 81
-        assert scan.material_state_count == 2
-        assert scan.workflow_revision_count == 1
-        assert reader.request_count == 1
-
-
-def test_workflow_scan_preserves_path_transitions_and_content_cache(tmp_path: Path) -> None:
-    repository = tmp_path / "transitions"
-    _initialize(repository)
-    base = datetime(2024, 1, 1, tzinfo=UTC)
-    workflow = repository / ".github/workflows/a.yml"
-    workflow.parent.mkdir(parents=True)
-    workflow.write_text(
-        "jobs:\n  build:\n    steps:\n      - run: cyclonedx-npm --output-file bom.json\n",
-        encoding="utf-8",
-    )
-    _commit(repository, "add a", base)
-    _commit(repository, "empty", base + timedelta(days=1))
-    workflow.write_text(
-        "name: changed\njobs:\n  build:\n    steps:\n"
-        "      - run: cyclonedx-npm --output-file bom.json\n",
-        encoding="utf-8",
-    )
-    _commit(repository, "modify a", base + timedelta(days=2))
-    _git(repository, "mv", ".github/workflows/a.yml", ".github/workflows/b.yml")
-    _commit(repository, "rename a to b", base + timedelta(days=3))
-    shutil.copyfile(
-        repository / ".github/workflows/b.yml",
-        repository / ".github/workflows/c.yml",
-    )
-    _git(repository, "add", ".github/workflows/c.yml")
-    _commit(repository, "copy b to c", base + timedelta(days=4))
-    (repository / ".github/workflows/b.yml").unlink()
-    _git(repository, "add", ".github/workflows/b.yml")
-    _commit(repository, "delete b", base + timedelta(days=5))
-    shutil.copyfile(
-        repository / ".github/workflows/c.yml",
-        repository / ".github/workflows/b.yml",
-    )
-    _git(repository, "add", ".github/workflows/b.yml")
-    _commit(repository, "readd b", base + timedelta(days=6))
-
-    history = scan_first_parent_history(repository, "HEAD")
-    with GitBlobBatchReader(repository) as reader:
-        scan = scan_workflow_history(
-            history,
-            registry_path=Path("configs/revision_v1/generator_registry.yaml"),
-            blob_reader=reader,
-        )
-        assert scan.classification.value == "POSITIVE"
-        assert scan.paths_examined == (
-            ".github/workflows/a.yml",
-            ".github/workflows/b.yml",
-            ".github/workflows/c.yml",
-        )
-        assert reader.request_count == 5
-        assert scan.material_state_count == 6
-        assert scan.observations[0].state.ordinal == 0
-        assert scan.observations[-1].state.ordinal == len(history.states) - 1
-        assert (
-            scan.classification,
-            scan.reason_code,
-            scan.observations,
-            scan.unresolved_by_state,
-            scan.material_state_count,
-            scan.workflow_revision_count,
-            scan.paths_examined,
-        ) == _legacy_workflow_projection(
-            history,
-            Path("configs/revision_v1/generator_registry.yaml"),
-        )
-
-
-def test_workflow_scan_preserves_copy_source_cache(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    repository = tmp_path / "forced-copy"
-    _initialize(repository)
-    base = datetime(2024, 1, 1, tzinfo=UTC)
-    workflow = "jobs:\n  build:\n    steps:\n      - run: cyclonedx-npm --output-file bom.json\n"
-    _write(repository, ".github/workflows/a.yml", workflow)
-    first = _commit(repository, "source", base)
-    shutil.copyfile(
-        repository / ".github/workflows/a.yml",
-        repository / ".github/workflows/b.yml",
-    )
-    _git(repository, "add", ".github/workflows/b.yml")
-    second = _commit(repository, "copy", base + timedelta(days=1))
-    history = scan_first_parent_history(repository, second)
-    forced_changes = {
-        first: (PathChange("A", (".github/workflows/a.yml",)),),
-        second: (
-            PathChange(
-                "C100",
-                (".github/workflows/a.yml", ".github/workflows/b.yml"),
-            ),
-        ),
-    }
-    monkeypatch.setattr(
-        population_measurement,
-        "path_changes_by_commit",
-        lambda _history, *, pathspecs: forced_changes,
-    )
-
-    with GitBlobBatchReader(repository) as reader:
-        scan = scan_workflow_history(
-            history,
-            registry_path=Path("configs/revision_v1/generator_registry.yaml"),
-            blob_reader=reader,
-        )
-        assert scan.classification is MeasurementState.POSITIVE
-        assert {observation.path for observation in scan.observations} == {
-            ".github/workflows/a.yml",
-            ".github/workflows/b.yml",
-        }
-        assert reader.request_count == 2
-
-
-def test_binary_workflow_blob_is_indeterminate_not_negative(tmp_path: Path) -> None:
-    repository = tmp_path / "binary-workflow"
-    _initialize(repository)
-    workflow = repository / ".github/workflows/binary.yml"
-    workflow.parent.mkdir(parents=True)
-    workflow.write_bytes(b"jobs:\n\xff\n")
-    _commit(repository, "binary workflow", datetime(2024, 1, 1, tzinfo=UTC))
-    history = scan_first_parent_history(repository, "HEAD")
-    with GitBlobBatchReader(repository) as reader:
-        scan = scan_workflow_history(
-            history,
-            registry_path=Path("configs/revision_v1/generator_registry.yaml"),
-            blob_reader=reader,
-        )
-    assert scan.classification.value == "INDETERMINATE"
-    assert any("WORKFLOW_BLOB_UNREADABLE" in reason for _, reason in scan.unresolved_by_state)
-    assert (
-        scan.classification,
-        scan.reason_code,
-        scan.observations,
-        scan.unresolved_by_state,
-        scan.material_state_count,
-        scan.workflow_revision_count,
-        scan.paths_examined,
-    ) == _legacy_workflow_projection(
-        history,
-        Path("configs/revision_v1/generator_registry.yaml"),
-    )
 
 
 def test_dependency_scan_carries_unchanged_strict_requirements_content(

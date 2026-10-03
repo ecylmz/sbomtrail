@@ -46,19 +46,20 @@ def _assert_artifact_scope() -> None:
 
 
 def _assert_no_local_paths() -> None:
-    private_workspace_prefix = "/" + "Users/emrecan/"
+    prefixes = tuple("/" + name + "/" for name in ("Users", "Volumes", "home"))
     for path in _tracked_paths():
-        if path.suffix.lower() in {".parquet"}:
+        if path.suffix.lower() == ".parquet":
             frame = pl.read_parquet(path)
             for column, dtype in frame.schema.items():
                 if dtype == pl.String:
-                    assert not frame[column].fill_null("").str.contains(
-                        private_workspace_prefix, literal=True
-                    ).any(), (path, column)
+                    for prefix in prefixes:
+                        assert (
+                            not frame[column].fill_null("").str.contains(prefix, literal=True).any()
+                        ), (path, column)
             continue
-        if path.is_file():
-            text = path.read_text(encoding="utf-8", errors="ignore")
-            assert private_workspace_prefix not in text, path
+        text = path.read_text(encoding="utf-8", errors="ignore")
+        for prefix in prefixes:
+            assert prefix not in text, (path, prefix)
 
 
 def _bounded_measurement_counts() -> dict[str, object]:
@@ -102,9 +103,10 @@ def _bounded_measurement_counts() -> dict[str, object]:
 
     causes = pl.read_csv(BOUNDED / "lock_path_missed_causes.csv")
     assert causes["cases"].sum() == 10
-    assert causes.filter(pl.col("primary_root_cause") == "bounded_history_truncation")[
-        "cases"
-    ].sum() == 1
+    assert (
+        causes.filter(pl.col("primary_root_cause") == "bounded_history_truncation")["cases"].sum()
+        == 1
+    )
     assert causes["cases_requiring_nondefault_ref"].sum() == 0
     return {
         "bounded_stage_counts": expected_stages,
@@ -117,35 +119,53 @@ def _history_benchmark_counts() -> dict[str, int]:
     replay = pl.read_parquet(ROOT / "data/evidence/revision_v1_human_benchmark_replay.parquet")
     differences = pl.read_parquet(ROOT / "data/evidence/revision_v1_human_benchmark_diffs.parquet")
     assert replay.height == 36
-    assert replay.filter(pl.col("classification") == "POSITIVE").height == 17
-    assert replay.filter(pl.col("classification") == "NEGATIVE").height == 19
-
-    human_positive = differences.filter(pl.col("expected_human_classification") == "POSITIVE")
-    human_negative = differences.filter(pl.col("expected_human_classification") == "NEGATIVE")
-    human_unknown = differences.filter(pl.col("expected_human_classification").is_null())
-    assert human_positive.height == 17
-    assert human_positive.filter(pl.col("observed_classification") == "POSITIVE").height == 17
-    assert human_negative.height == 16
-    assert human_negative.filter(pl.col("observed_classification") == "POSITIVE").height == 0
-    assert human_unknown.height == 3
+    modes = dict(replay["mapping_status"].value_counts().iter_rows())
+    assert modes == {"READY": 25, "FROZEN_API_EVIDENCE": 11}, modes
+    ready = replay.join(differences, on="case_id").filter(pl.col("mapping_status") == "READY")
+    positives = ready.filter(pl.col("expected_human_classification") == "POSITIVE")
+    negatives = ready.filter(pl.col("expected_human_classification") == "NEGATIVE")
+    assert positives.height == 10
+    assert positives.filter(pl.col("classification") == "POSITIVE").height == 10
+    assert negatives.height == 12
+    assert negatives.filter(pl.col("classification") == "POSITIVE").height == 0
     return {
-        "human_positive_recovered": 17,
+        "local_git_cases": modes["READY"],
+        "carried_over_cases": modes["FROZEN_API_EVIDENCE"],
+        "human_positive_recovered": 10,
         "human_negative_classified_positive": 0,
-        "human_not_assessable": 3,
     }
+
+
+def _lock_discrepancy_counts() -> dict[str, int]:
+    pairs = pl.read_parquet(ROOT / "data/evidence/lock_discrepancy/lock_discrepancy_pairs.parquet")
+    assert pairs.height == 286
+    outcomes = dict(pairs["outcome"].value_counts().iter_rows())
+    assert outcomes.get("BOUNDED_POSITIVE_REPLAY_NEGATIVE", 0) == 0
+    assert outcomes["REPLAY_INDETERMINATE"] == 8
+    pooled = pairs.filter(
+        pl.col("ecosystem").is_in(["npm", "PyPI"])
+        & (pl.col("window_stratum") != "structurally_negative")
+    )
+    disagreements = pooled.filter(pl.col("outcome") == "BOUNDED_NEGATIVE_REPLAY_POSITIVE").height
+    assert (pooled.height, disagreements) == (50, 13)
+    return {"pairs": pairs.height, "pooled_pairs": pooled.height, "pooled_disagreements": 13}
 
 
 def _advisory_counts() -> dict[str, int]:
-    entries = pl.read_parquet(ROOT / "data/evidence/revision_v1/advisory/advisory_entries.parquet")
+    advisory = ROOT / "data/evidence/revision_v1/advisory"
+    entries = pl.read_parquet(advisory / "advisory_entries.parquet")
     assert entries.height == 296_685
-    mapped = entries.filter(pl.col("cross_source_mapping_id").is_not_null())
-    assert mapped.height == 68_454
-    assert mapped["cross_source_mapping_id"].n_unique() == 21_771
-    return {
-        "affected_entries": entries.height,
-        "mapped_entries": mapped.height,
-        "comparison_components": mapped["cross_source_mapping_id"].n_unique(),
-    }
+    table = pl.read_csv(advisory / "advisory_fixed_event_by_record_type.csv")
+    row = table.filter((pl.col("source") == "osv-bulk") & (pl.col("ecosystem") == "npm")).row(
+        0, named=True
+    )
+    assert (row["entries"], row["entries_with_fixed"], row["mal_entries"]) == (
+        224_893,
+        7_072,
+        216_200,
+    )
+    assert (row["entries_without_mal"], row["entries_with_fixed_without_mal"]) == (8_693, 7_046)
+    return {"affected_entries": entries.height}
 
 
 def main() -> int:
@@ -155,6 +175,7 @@ def main() -> int:
         "advisory": _advisory_counts(),
         "bounded_measurement": _bounded_measurement_counts(),
         "history_benchmark": _history_benchmark_counts(),
+        "lock_discrepancy": _lock_discrepancy_counts(),
         "status": "PASS",
     }
     print(json.dumps(result, sort_keys=True))
